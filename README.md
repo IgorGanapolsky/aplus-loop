@@ -39,8 +39,8 @@ Scope: this local CLI behavior only; no external evidence or business outcome wa
 This reproduces a **real bug fixed in this repo**: strict comparisons once
 accepted an input that strict summaries rejected. Both now reject the
 intentionally invalid fixture. The reproduction script exits `0` when it
-observes the expected behavior. [Inspect the input, before/after source, patch,
-and CI receipt →](example/strict-fix/CASE.md)
+observes the expected behavior. [Inspect the input, the vendored pre-fix checker,
+and the limits →](example/strict-fix/CASE.md)
 
 To see an ordinary successful tracker validation:
 
@@ -151,7 +151,7 @@ installer above, or use the standalone prompts with your existing tools:
 ## Evidence and examples
 
 - **Reproducible engineering case:** [strict-diff validation](example/strict-fix/CASE.md),
-  with the public patch, pinned baseline, runnable check, and CI receipt.
+  with a vendored pre-fix checker, a runnable check in both directions, and stated limits.
 - **Fictional operating cycle:** [synthetic cycle](example/synthetic-cycle/CYCLE.md).
   Its observations are explicitly invented teaching data, not user outcomes.
 - **Synthetic examples:** [small demo](example/DEMO.md) and
