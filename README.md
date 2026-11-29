@@ -19,6 +19,14 @@ checker and optional Claude Code / Cursor adapters.
 
 [**Run the first check ↓**](#run-the-first-check) · [Install in your project](#install-in-your-project) · [Read the public case](example/strict-fix/CASE.md)
 
+## Where it fits
+
+| Layer | Example approach | What it establishes | What it does not establish |
+| :--- | :--- | :--- | :--- |
+| **Execution continuity** | Ralph Loop | The agent kept working across fresh context windows | Whether the work solved a real problem |
+| **System correctness** | pstack | The code and state transitions hold under retries and edge cases | Whether anyone used the result, or an external claim is true |
+| **Outcome accountability** | **A+ Loop** | The agent's claim matches checked evidence, and the recorded outcome moved | Causality — a checked record is not proof the change caused the result |
+
 ## Run the first check
 
 Requires **Python 3.8+** and Git. The local checker needs no account, API key,
