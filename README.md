@@ -9,169 +9,175 @@
   <img alt="No third-party runtime dependencies" src="https://img.shields.io/badge/runtime_dependencies-0-e2cd95?style=flat-square">
 </p>
 
+<p align="center">
+  <a href="#try-it">Try it</a> ·
+  <a href="docs/FIRST_RUN.md">First cycle</a> ·
+  <a href="RUBRIC.md">Rubric</a> ·
+  <a href="prompts/one-cycle.md">Agent prompt</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
 # The A+ Loop
 
-**Turn an agent's “done” into an improvement you can verify.**
+**Turn an agent's claims into one improvement you can check.**
 
-Record a baseline, make one bounded change, and check the result. A+ Loop
-keeps the claim, evidence, and next decision in Markdown, with a small Python
-checker and optional Claude Code / Cursor adapters.
+An agent said it shipped. You cannot tell whether anything useful happened.
+This loop forces the claim → evidence → check sequence into a Markdown file
+you can re-run: keep a scorecard, attach evidence, choose one consequential
+gap, and check what changed. A dependency-free Python tool validates and
+summarizes the record.
 
-[**Run the first check ↓**](#run-the-first-check) · [Install in your project](#install-in-your-project) · [Read the public case](example/strict-fix/CASE.md)
+![The loop: name outcome, grade with evidence, pick one gap, change, verify, append](assets/loop-sequence.svg)
 
-## Run the first check
+The connection it makes explicit: **claim → source → next action → observed
+outcome**. Execution loops prove an agent kept working; correctness tooling
+proves the code holds. This loop grades whether the business moved.
 
-Requires **Python 3.8+** and Git. The local checker needs no account, API key,
-model call, or third-party package.
+### What it catches in practice
+
+| Outcome | What the agent claimed | What the evidence showed | Grade | Bounded next action |
+| :--- | :--- | :--- | :--- | :--- |
+| **Signup form** *(fictional)* | *"The signup form works"* | 6 of 10 test submissions complete; no duplicate-email check | **40 / 100** | Add a duplicate-email check |
+| **Launch post** *(fictional)* | *"The launch post drove interest"* | One post published; no replies traced to it | **15 / 100** | Trace replies before claiming interest |
+| **Strict validation** *(real, reproducible)* | *"Strict validation is enforced"* | At v0.1.0 the `--diff` path passed a violating tracker with exit 0 | **40 / 100** → **75 / 100** | Fixed in PR #2 — [reproduce it](example/strict-fix/CASE.md) |
+
+Claims like these are rarely lies; they are stages mistaken for outcomes. The
+loop exists to catch exactly that, in your own reporting first. The fictional
+rows are teaching data ([full fictional cycle](example/synthetic-cycle/CYCLE.md));
+the third row is this project's own record, checkable from public artifacts.
+
+## Try it
+
+Requires Python 3.8+. No account, API key, model call, or package install is
+required to run the local tool. Repository access is required to clone it.
 
 ```sh
 git clone https://github.com/IgorGanapolsky/aplus-loop.git
 cd aplus-loop
-python3 example/strict-fix/reproduce.py
-```
-
-```text
-Observed checker exits: summary=1, diff=1
-PASS: strict summary and strict diff both rejected the supplied cap violation
-Scope: this local CLI behavior only; no external evidence or business outcome was checked.
-```
-
-This reproduces a **real bug fixed in this repo**: strict comparisons once
-accepted an input that strict summaries rejected. Both now reject the
-intentionally invalid fixture. The reproduction script exits `0` when it
-observes the expected behavior. [Inspect the input, the vendored pre-fix checker,
-and the limits →](example/strict-fix/CASE.md)
-
-To see an ordinary successful tracker validation:
-
-```sh
 python3 scripts/battery.py example/DEMO.md --strict
 ```
 
-The demo is **synthetic**: three active rows scored 18, 45, and 72, plus one
-retired row. Its active average is 45.0/100. It teaches the format and does not
-represent a customer result.
+The bundled demo contains **synthetic data**: three active rows scored 18, 45,
+and 72, plus one retired row. The active average is **45.0/100**. The retired
+row stays visible without entering the work queue. The demo demonstrates the
+format and tool; it is not a customer result.
 
-## Install in your project
-
-From this checkout, point the installer at your project directory:
+Then start your own record:
 
 ```sh
-python3 scripts/install.py --target /path/to/your-project --agent both
+cp TRACKER.template.md TRACKER.md
+# Fill in your outcome, evidence, grades, and next actions.
+python3 scripts/battery.py TRACKER.md --strict
 ```
 
-Choose `--agent claude`, `--agent cursor`, or `--agent both`. The installer
-copies the checker, demo, template, rubric, cycle contract, license, and selected
-adapters. It makes no network requests and starts no agent or background job.
+Start with three relevant lines. A blank template is intentionally incomplete;
+strict validation will report the missing information. Follow the
+[first-cycle walkthrough](docs/FIRST_RUN.md) to finish one useful cycle.
 
-A starter `TRACKER.md` is created only if absent. Existing trackers and
-project instruction files are preserved. Conflicting A+ Loop files stop the
-installation before writing; an identical installation is a no-op. For an
-upgrade, compare changed files explicitly instead of overwriting custom rules.
+## One loop, seven rules
 
-From your project root:
+| Rule | What it changes in practice |
+| --- | --- |
+| **1. Name the outcome.** | Pick the result and measurement window before grading. For a commercial goal, keep verified revenue separate from activity. |
+| **2. Attach evidence.** | Record the source, date, and what it actually proves. A scheduled job is not a published post; a published post is not a sale. |
+| **3. Explain the grade.** | Use explicit rubric criteria and a named comparison. A subjective 72 is not a measured market percentile. |
+| **4. Grade the operator.** | Include the agent's useful output, rework, and unsupported claims. More tool calls do not earn more points. |
+| **5. Choose an actionable bottleneck.** | Filter to active, relevant work. Pick the gap most likely to change the outcome; a retired tool does not become a priority because its grade is low. |
+| **6. Verify the change.** | Compare before and after under the same conditions. One score point is not automatically a 1% improvement. |
+| **7. Keep the record.** | Append the result and re-grade when evidence changes. Share a sanitized account when you have permission to publish it. |
 
-```sh
-python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
-# Fill TRACKER.md with your own outcome, evidence, and result, then:
-python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json
-```
+Work one improvement at a time. Review the full scorecard weekly; update a line
+sooner when a material result arrives. Stop when the check passes, the agreed
+budget is exhausted, or a real dependency blocks the next action.
 
-A blank template intentionally fails completeness checks. Follow the
-[first-cycle walkthrough](docs/FIRST_RUN.md) or inspect the
-[cycle-record contract](docs/CYCLE_RECORD.md).
-
-## How the loop works
-
-![Name outcome, grade with evidence, pick one gap, change, verify, append](assets/loop-sequence.svg)
-
-1. **Name the outcome and baseline.** Include the unit and measurement window.
-2. **Attach evidence and explain the grade.** Keep unknowns explicit; identify
-   the source, observation time, and what the evidence establishes.
-3. **Choose one consequential gap.** Consider only active, relevant work and
-   define one change with an observable acceptance check.
-4. **Act within the existing authority and budget.** Stop at the bounded
-   result, work limit, or real dependency.
-5. **Check the exact artifact and append the result.** Keep earlier snapshots
-   and separate measured outcomes from subjective score points.
-
-Use one claim for an ordinary status check. Review the full scorecard weekly.
-The tracker indexes evidence; the relevant test artifact or external system
-remains authoritative for the underlying facts.
-
-## What a passing check means
-
-| Check | What it establishes | What it does not establish |
-| --- | --- | --- |
-| `--strict` | Active rows have valid grades, supplied evidence, next actions, and any requested revenue-stage checks. | That the supplied evidence is authentic. |
-| `--check-cycle` | The latest selected improvement and outcome log contain the required information. | That the acceptance check ran or the reported verdict is true. |
-| The acceptance check you actually run | The observed behavior under its stated conditions. | Broader business impact or causality without separate evidence. |
-
-A complete cycle may report `failed`, `blocked`, or `unknown`. Completeness
-is distinct from success. The checker does not execute commands stored in a
-record or fetch evidence URLs. [Exact contract and exit codes](docs/CYCLE_RECORD.md).
+## What the tool does
 
 ```sh
-# Latest snapshot, including warnings.
+# Summarize the most recently appended tracker table.
 python3 scripts/battery.py TRACKER.md
 
-# Complete active rows and optional commercial caps.
-python3 scripts/battery.py TRACKER.md --strict --revenue-stage zero
+# Require complete active rows and return machine-readable output.
+python3 scripts/battery.py TRACKER.md --strict --json
 
-# Complete cycle record plus strict row validation.
-python3 scripts/battery.py TRACKER.md --check-cycle --strict --json
+# Explicitly check the rubric's commercial revenue caps.
+python3 scripts/battery.py TRACKER.md --revenue-stage zero --strict
 
-# Compare snapshots, distinguishing matched rows from a changed population.
-python3 scripts/battery.py TRACKER.md --diff --strict
+# Change the descriptive low-score threshold and candidate count.
+python3 scripts/battery.py --ceiling 25 --top 3 TRACKER.md
+
+# Show what the last cycle actually changed between the two latest snapshots.
+python3 scripts/battery.py TRACKER.md --diff
+
+# Check whether the record describes a COMPLETE cycle: outcome, baseline,
+# one bounded change, acceptance check, and an outcome log with a verdict.
+# A valid grade table with an empty outcome record fails this check.
+python3 scripts/battery.py TRACKER.md --check-cycle
 ```
 
-Use commercial caps only for applicable outcomes. For an open-source or
-internal workflow, choose an appropriate outcome and omit `--revenue-stage`.
-The [rubric](RUBRIC.md) explains the scoring conventions. One score point is
-not a measured 1% improvement, and a changed average may reflect added or
-retired rows rather than improvement among the same items.
+It checks grade ranges, row identifiers, required evidence fields, and optional
+revenue-stage caps. It selects the last recognized snapshot rather than mixing
+weekly tables. Paused, retired, and out-of-scope rows are excluded from active
+summary statistics and candidates.
+
+**It cannot authenticate a receipt, judge the quality of a source, verify a
+payment, or prove causality.** `--strict` checks the supplied record. A successful
+validation is not a certified A+ grade. See the [rubric](RUBRIC.md) for the exact
+scoring and revenue-cap conventions.
 
 ## Use it with your agent
 
-The installed [Claude skill](.claude/skills/aplus-loop/SKILL.md) and
-[Cursor rule](.cursor/rules/aplus-loop.mdc) provide three modes:
+Copy a prompt into your existing agent. None of them install a background
+worker or grant the agent additional permissions.
 
-| Request | Behavior |
-| --- | --- |
-| **Check / status** | Inspect the relevant claim and source read-only; report supported, contradicted, or unknown. |
-| **Improve** | Make one authorized, bounded change; check it and append a cycle record. |
-| **Weekly review** | Re-grade relevant active rows, append a snapshot, and inspect the comparison. |
+- [One cycle](prompts/one-cycle.md): an outcome, a baseline, one bounded
+  change, a verification receipt.
+- [Weekly re-grade](prompts/weekly-regrade.md): re-grade every line from
+  fresh evidence, append a snapshot, report the diff.
+- [Verify a claim](prompts/verify-claim.md): check one stated result
+  against its primary source before you rely on it.
+- [AGENTS.md snippet](prompts/agents-snippet.md): make the tracker the
+  source of truth for your agent's progress claims.
 
-Copying an adapter file alone does not include its dependencies. Use the
-installer above, or use the standalone prompts with your existing tools:
-[one cycle](prompts/one-cycle.md), [verify a claim](prompts/verify-claim.md),
-[weekly review](prompts/weekly-regrade.md), and
-[project-instruction snippet](prompts/agents-snippet.md).
+Drop-in skills, for agents that load them natively:
+[.claude/skills/aplus-loop/SKILL.md](.claude/skills/aplus-loop/SKILL.md)
+(Claude Code) and [.cursor/rules/aplus-loop.mdc](.cursor/rules/aplus-loop.mdc)
+(Cursor). They run in two modes: **Check** (verify one claim against its
+primary source, change nothing) and **Improve** (one bounded cycle). The
+tracker itself is a record of claims and links to evidence — the systems
+it points to stay authoritative.
 
-## Evidence and examples
+To use the bundle in your own project, do not copy a skill file alone —
+it needs the checker, template, and rubric beside it:
 
-- **Reproducible engineering case:** [strict-diff validation](example/strict-fix/CASE.md),
-  with a vendored pre-fix checker, a runnable check in both directions, and stated limits.
-- **Fictional operating cycle:** [synthetic cycle](example/synthetic-cycle/CYCLE.md).
-  Its observations are explicitly invented teaching data, not user outcomes.
-- **Synthetic examples:** [small demo](example/DEMO.md) and
-  [worked tracker](example/TRACKER.md). Their observations are fictional.
-- **Start your own:** [tracker template](TRACKER.template.md),
-  [first-cycle walkthrough](docs/FIRST_RUN.md), and starter sets for
+```sh
+# From a clone of this repository:
+python3 scripts/install.py --target /path/to/your/project --agent claude
+# --agent cursor writes .cursor/rules/aplus-loop.mdc instead.
+```
+
+The installer writes `tools/aplus-loop/` plus the integration with paths
+that resolve to it, creates a starter `TRACKER.md` only if you have none,
+and never overwrites an existing file. An automated test installs into a
+fresh empty project and runs the installed checker
+(`tests/test_install.py`).
+
+## Examples and contribution
+
+- [Flagship case: the loop catches its own checker](example/strict-fix/CASE.md):
+  the strict-diff fix as a complete, reproducible cycle — public tags, a
+  public pull request, an invented violating fixture, and a tracker record
+  that passes `--check-cycle`.
+- [Synthetic demo](example/DEMO.md): a small, reproducible first run.
+- [A fictional cycle](example/synthetic-cycle/CYCLE.md): invented teaching
+  data, labeled SYNTHETIC. It shows one form line moving after one change,
+  and says plainly that a score moving is a record change, not proof.
+- [First-cycle walkthrough](docs/FIRST_RUN.md): a complete illustrative decision
+  and verification record.
+- [Tracker template](TRACKER.template.md): the format for your own evidence.
+- Starter sets — delete rows instead of inventing your first three:
   [product](starters/product.md), [distribution](starters/distribution.md),
-  or [operations](starters/operations.md).
-
-## Help test the idea
-
-The initial learning target is **five independent users completing a cycle,
-with two returning for another**. This is a target, not a reported result.
-A completion includes a baseline, bounded change, actual acceptance check,
-and recorded result. Track time to the first useful result, friction, and
-whether the person chooses to repeat the workflow.
-
-[Share a cycle](https://github.com/IgorGanapolsky/aplus-loop/issues/new?template=share-a-cycle.md)
-with evidence you have permission to publish, or read the
-[contribution guide](CONTRIBUTING.md).
+  [operations](starters/operations.md).
+- [Contribution guide](CONTRIBUTING.md): fixes, examples, and reproducible reports.
 
 ## Development
 
@@ -180,5 +186,9 @@ python3 -m unittest discover -s tests -v
 ```
 
 **A+ is the ambition. The evidence is the product.**
+
+Related, from the same author: [ThumbGate](https://thumbgate.ai) is the
+runtime guardrail — it checks agent commands *before* they run. A+ Loop is
+the post-run scorecard — it checks whether the claimed outcome happened.
 
 MIT licensed. Created by [Igor Ganapolsky](https://github.com/IgorGanapolsky).
