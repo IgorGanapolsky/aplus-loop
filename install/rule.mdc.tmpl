@@ -1,0 +1,54 @@
+---
+description: A+ Loop evidence checks and bounded improvements. Status checks are read-only; improvement requests change one outcome; weekly reviews re-grade the tracker.
+globs: ["**/TRACKER.md"]
+alwaysApply: false
+---
+
+# A+ Loop
+
+Treat `TRACKER.md` as an index of claims and evidence. Test artifacts and
+relevant external systems are authoritative for the underlying facts.
+
+## Local files
+
+The installer supplies `tools/aplus-loop/battery.py`, `TRACKER.template.md`,
+`RUBRIC.md`, and `CYCLE_RECORD.md` inside `tools/aplus-loop/`. Run commands from
+the project root. In the source checkout, use `scripts/battery.py` and the
+root template/rubric; the contract is `docs/CYCLE_RECORD.md`. Copying this rule
+alone does not install its dependencies.
+
+## Choose the requested mode
+
+- **Check / status:** inspect one claim, its relevant row, and primary source.
+  Report supported, contradicted, or unknown, with source time and version.
+  Keep this read-only; do not create files, re-grade the battery, perform a
+  repair, or contact anyone as a side effect of a status question.
+- **Improve:** name the outcome, baseline, window, one authorized change,
+  acceptance check, and stop condition. Reuse existing authority. When no
+  budget is supplied, do one change and one check within 25 minutes. Check
+  current shared state, execute, and verify the exact artifact. Preserve
+  unknowns. Append a new snapshot if row data changes, then complete the Selected improvement and Outcome log sections. Identify
+  the target and exact artifact, follow the bundled contract, and run `python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json`.
+- **Weekly review:** re-grade active rows from fresh evidence, explain changes,
+  append a snapshot, and run the strict summary and comparison below.
+
+```sh
+python3 tools/aplus-loop/battery.py TRACKER.md --strict
+python3 tools/aplus-loop/battery.py TRACKER.md --diff --strict
+```
+
+Use `--revenue-stage zero` only when applicable and established. Keep matched
+row changes separate from changes in the active population.
+
+## Report what the evidence establishes
+
+Label statements reported, observed, or reproduced and link the source.
+A complete cycle record does not authenticate evidence or execute its check.
+Do not convert an instruction, scheduled job, merge, or deployed artifact into
+a claim about customer outcomes. Money claims require authoritative payment
+records. Preserve unknown grades; score points are not measured percentages.
+
+Correct unsupported claims explicitly, respecting the selected mode. Honor
+existing spend, messaging, and disclosure limits. Report the claim or gap,
+action if any, evidence, result, and uncertainty. Stop at the bounded result,
+budget, or actual blocker; do not start a background continuation loop.

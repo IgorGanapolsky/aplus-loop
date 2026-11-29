@@ -1,0 +1,119 @@
+# Your first useful cycle
+
+Start with a check you can reproduce, then use the same discipline for your
+own work. Python 3.8+ is required. The local tools make no network requests
+and call no model.
+
+## 1. Run the public engineering case
+
+From the repository root:
+
+```sh
+python3 example/strict-fix/reproduce.py
+```
+
+The checker should reject the deliberately invalid fixture in both modes:
+`summary=1, diff=1`. The reproduction script exits 0 when that happens.
+[Read the case](../example/strict-fix/CASE.md) for the baseline source,
+patch, historical CI, and exact scope of the result.
+
+For an ordinary successful table validation:
+
+```sh
+python3 scripts/battery.py example/DEMO.md --strict
+```
+
+This separate demo is fictional: three active rows, one inactive row, and an
+active average of 45.0/100. It teaches the format, not a customer outcome.
+
+## 2. Install the complete tools in a project
+
+```sh
+python3 scripts/install.py --target /path/to/your-project --agent both
+```
+
+Choose `claude`, `cursor`, `both`, or `none` for the adapter. The installer
+creates a starter tracker only when none exists. It
+preserves existing instruction files, rejects conflicting A+ Loop files
+before writing, and skips identical installed files. It starts no worker.
+
+From your project root, validate the copied demo:
+
+```sh
+python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
+```
+
+The checker, template, rubric, demo, license, and contract are copied into
+`tools/aplus-loop/`; the selected agent adapter is placed in its native location.
+The tools continue to work independently of the original clone.
+
+## 3. Choose one outcome and record the baseline
+
+Start with a few relevant rows. For each, supply an assessed grade or mark it
+unknown, identify the source and observation time, and name the next action.
+An unknown grade is excluded from the average and warns under strict checks.
+Do not invent a score to make validation pass.
+
+Use a concrete outcome such as “both strict CLI modes reject this invalid
+input” or “a new reader can complete the first task without assistance.”
+Record the baseline and conditions before making the change.
+
+## 4. Make one bounded change and run its acceptance check
+
+Define the check before acting. Use the existing project authority and budget.
+For example, changing installation instructions is useful only when a fresh
+project can follow them successfully. Record what actually happened, the
+artifact version, observation window, and any remaining uncertainty.
+
+A failed or blocked attempt is still a result worth recording. Preserve it.
+Do not replace an acceptance check with a subjective score increase.
+
+## 5. Complete the cycle record
+
+Fill the Selected improvement and Outcome log sections in `TRACKER.md`.
+The installed `tools/aplus-loop/CYCLE_RECORD.md` (or [contract here](CYCLE_RECORD.md))
+explains the required fields and the boundary between recorded and checked facts.
+
+```sh
+python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json
+```
+
+The result distinguishes **record complete** from what the **reported state and verdict** claim.
+It also states that evidence verification was not performed by the checker.
+The tool never executes your recorded check or opens evidence references.
+A complete record can report passed, failed, blocked, or unknown.
+
+Add `--strict` when you also want complete assessed rows and the applicable
+row-validation rules enforced. The blank template should fail either check.
+
+## 6. Append a snapshot when the assessment changes
+
+Preserve prior snapshots. Append a new Selected improvement and Outcome log
+for a new attempt, identifying its target and exact artifact. The checker
+selects the latest sections and does not authenticate snapshot versions.
+For a weekly review, re-grade the active rows and compare:
+
+```sh
+python3 tools/aplus-loop/battery.py TRACKER.md --diff --strict
+```
+
+Compare the same active, graded rows separately from items entering or leaving
+the population. An average can change merely because a new row was added.
+A score point is not a measured percentage improvement.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Requested checks passed; a complete record is not proof of an outcome. |
+| 1 | Cycle record is incomplete, or strict row validation found warnings. |
+| 2 | Usage, file, table, or cycle-format error. |
+
+Ordinary row warnings are nonfatal without `--strict`; cycle incompleteness
+is fatal whenever `--check-cycle` is requested. Complete blocked or failed
+records can exit 0 because the check concerns the record, not task success.
+
+## Share what happened
+
+If you have permission to publish the evidence, use
+[Share a cycle](https://github.com/IgorGanapolsky/aplus-loop/issues/new?template=share-a-cycle.md).
+Include time to the first useful result, anything that required help, the
+actual check and result, and whether you chose to run another cycle.

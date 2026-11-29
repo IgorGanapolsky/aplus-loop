@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A+ Loop — turn an agent's done into evidence</title>
+<meta name="description" content="Record a baseline, make one bounded change, and check the result. A lightweight Markdown and Python workflow for AI-agent work, with a reproducible public case.">
+<style>
+  :root { color-scheme: light dark; --bg:#101916; --panel:#17241e; --text:#edf5ef; --muted:#b5c8bc; --line:#34473c; --accent:#91e3b2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  main { max-width:1040px; margin:auto; padding:30px 24px 64px; }
+  nav { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:60px; }
+  .brand { font-weight:750; letter-spacing:-.03em; font-size:1.25rem; }
+  .brand span { display:inline-block; background:var(--accent); color:#102319; padding:1px 9px; border-radius:8px; margin-right:8px; }
+  a { color:var(--accent); text-underline-offset:4px; }
+  a:hover { text-decoration-thickness:2px; }
+  a:focus-visible { outline:3px solid var(--accent); outline-offset:5px; }
+  h1,h2,h3 { line-height:1.15; letter-spacing:-.035em; }
+  h1 { font-size:clamp(2.6rem,6vw,4.4rem); margin:10px 0 24px; max-width:760px; }
+  h2 { font-size:clamp(1.65rem,3vw,2.15rem); margin:0 0 18px; }
+  h3 { font-size:1.15rem; margin:0 0 12px; }
+  p { margin:0 0 20px; }
+  .eyebrow { color:var(--accent); font-size:.82rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+  .lead { color:var(--muted); font-size:1.2rem; max-width:700px; }
+  .actions { display:flex; flex-wrap:wrap; align-items:center; gap:20px; margin:28px 0 44px; }
+  .button { display:inline-block; background:var(--accent); color:#102319; border-radius:9px; padding:12px 18px; font-weight:750; text-decoration:none; }
+  section { margin-top:56px; scroll-margin-top:24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:24px; }
+  .terminal { margin-top:18px; }
+  .terminal-label { color:var(--muted); font-size:.85rem; margin:0 0 12px; }
+  pre { margin:0 0 18px; overflow-x:auto; padding:18px; background:var(--bg); border:1px solid var(--line); border-radius:10px; font-size:.88rem; line-height:1.65; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+  .result { color:var(--accent); }
+  .fine { color:var(--muted); font-size:.9rem; }
+  .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+  .grid p { font-size:.95rem; color:var(--muted); margin-bottom:0; }
+  .number { display:block; color:var(--accent); margin-bottom:18px; font:700 .9rem ui-monospace,monospace; }
+  footer { margin-top:60px; padding-top:24px; border-top:1px solid var(--line); color:var(--muted); font-size:.9rem; }
+  @media (prefers-color-scheme:light) { :root { --bg:#f5f8f4; --panel:#fff; --text:#14271c; --muted:#495f50; --line:#cbd9cd; --accent:#236a42; } .button,.brand span { color:white; } }
+  @media (max-width:680px) { main { padding:22px 18px 44px; } nav { margin-bottom:42px; } .grid { grid-template-columns:1fr; } .panel { padding:20px; } .actions { gap:16px; } }
+</style>
+</head>
+<body>
+<main>
+  <nav aria-label="Main navigation"><div class="brand"><span>A+</span> Loop</div><a href="https://github.com/IgorGanapolsky/aplus-loop">GitHub ↗</a></nav>
+  <header>
+    <p class="eyebrow">Evidence for agent work</p>
+    <h1>Turn “done” into an improvement you can verify.</h1>
+    <p class="lead">Record a baseline, make one bounded change, and check the result.
+      Keep the evidence and next decision in Markdown, with a small local checker.</p>
+    <div class="actions"><a class="button" href="#try">Run the first check</a><a href="https://github.com/IgorGanapolsky/aplus-loop/tree/main/example/strict-fix">Inspect the public case →</a></div>
+    <p class="fine">Python 3.8+ · Standard library only · No account or model call for local checks</p>
+  </header>
+
+  <section id="try" class="panel">
+    <p class="eyebrow">A result you can reproduce</p>
+    <h2>Catch the checker saying success incorrectly.</h2>
+    <p>A real bug in this repository let strict comparisons accept an input that
+      strict summaries rejected. The fix makes both reject it. Run the check yourself:</p>
+    <pre><code>git clone https://github.com/IgorGanapolsky/aplus-loop.git
+cd aplus-loop
+python3 example/strict-fix/reproduce.py</code></pre>
+    <div class="terminal"><p class="terminal-label">Expected output from the intentionally invalid fixture</p>
+    <pre class="result"><code>Observed checker exits: summary=1, diff=1
+PASS: strict summary and strict diff both rejected the supplied cap violation</code></pre></div>
+    <p class="fine">The reproduction script exits 0 only when it observes the expected rejection.
+      This checks the named local behavior; it does not establish business impact.</p>
+    <a href="https://github.com/IgorGanapolsky/aplus-loop/tree/main/example/strict-fix">Read the pinned baseline, patch, and receipts →</a>
+  </section>
+
+  <section>
+    <h2>One useful cycle.</h2>
+    <div class="grid">
+      <article class="panel"><span class="number">01 / BASELINE</span><h3>Name the result.</h3><p>Identify the outcome, its current state, and a source you can inspect. Keep unknowns explicit.</p></article>
+      <article class="panel"><span class="number">02 / CHANGE</span><h3>Improve one thing.</h3><p>Choose a consequential gap, define an acceptance check, and make one authorized change.</p></article>
+      <article class="panel"><span class="number">03 / CHECK</span><h3>Record what happened.</h3><p>Check the exact artifact. Append the result, evidence, and uncertainty—even when the attempt fails.</p></article>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Bring it into your project.</h2>
+    <p>The installer includes the checker, template, rubric, contract, and selected
+      Claude Code or Cursor adapter. It preserves existing project instructions.</p>
+    <pre><code>python3 scripts/install.py --target /path/to/your-project --agent both</code></pre>
+    <p class="fine">Run from the A+ Loop checkout. Existing trackers and project instructions
+      are preserved. Differing installed bundle files require an explicit comparison
+      before updating.</p>
+    <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md">Finish your first cycle →</a>
+  </section>
+
+  <section>
+    <h2>Know what the check establishes.</h2>
+    <p><strong>Record complete</strong> means the required information is present and
+      provided in the latest improvement and outcome sections. A reported verdict stays a claim to check:
+      the validator does not run recorded commands or authenticate evidence.</p>
+    <p class="fine">The public regression case is reproducible. The separate operating
+      example and demo use fictional teaching data, labeled synthetic.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Help test the idea.</h2>
+    <p>The first learning target: five independent users complete a cycle, and two
+      choose to run another. That is a target, not a reported result.</p>
+    <p>Try one cycle. Record time to the first useful result, friction, the actual
+      acceptance check, and what it showed.</p>
+    <a href="https://github.com/IgorGanapolsky/aplus-loop/issues/new?template=share-a-cycle.md">Share a cycle →</a>
+  </section>
+  <footer>MIT licensed. Created by <a href="https://github.com/IgorGanapolsky">Igor Ganapolsky</a>. A+ is the ambition. The evidence is the product.</footer>
+</main>
+</body>
+</html>

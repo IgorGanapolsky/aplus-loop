@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Demo validates strict
+        run: python scripts/battery.py example/DEMO.md --strict
+      - name: Synthetic-cycle example validates and diffs
+        run: |
+          python scripts/battery.py example/synthetic-cycle/TRACKER.md --strict --revenue-stage zero
+          python scripts/battery.py example/synthetic-cycle/TRACKER.md --diff --strict --revenue-stage zero
+      - name: Flagship case records a complete cycle
+        run: |
+          python scripts/battery.py example/strict-fix/TRACKER.md --check-cycle --strict
+          python scripts/battery.py example/strict-fix/TRACKER.md --check-cycle --strict --diff
+      - name: Reproduce strict-diff rejection
+        run: python example/strict-fix/reproduce.py
+
+  test-min-python:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: Unit tests on the advertised minimum Python
+        run: python -m unittest discover -s tests
