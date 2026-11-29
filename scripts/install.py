@@ -13,9 +13,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
+          ("scripts/capture_check.py", "tools/aplus-loop/capture_check.py"),
           ("TRACKER.template.md", "tools/aplus-loop/TRACKER.template.md"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
           ("docs/CYCLE_RECORD.md", "tools/aplus-loop/CYCLE_RECORD.md"),
+          ("docs/CHECK_RECEIPTS.md", "tools/aplus-loop/CHECK_RECEIPTS.md"),
           ("docs/INSTALLED.md", "tools/aplus-loop/GETTING_STARTED.md"),
           ("example/DEMO.md", "tools/aplus-loop/DEMO.md"),
           ("LICENSE", "tools/aplus-loop/LICENSE")]
@@ -30,12 +32,16 @@ def installation_plan(agent):
     plan = []
     for source, destination in mapping:
         content = (ROOT / source).read_bytes()
-        if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md"):
+        if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md", "docs/CHECK_RECEIPTS.md"):
             text = content.decode("utf-8").replace("python3 scripts/battery.py", "python3 tools/aplus-loop/battery.py")
             text = text.replace("(docs/CYCLE_RECORD.md)", "(CYCLE_RECORD.md)")
             if source == "docs/INSTALLED.md":
                 text = text.replace("(../RUBRIC.md)", "(RUBRIC.md)")
                 text = text.replace("(../TRACKER.template.md)", "(TRACKER.template.md)")
+            if source == "docs/CHECK_RECEIPTS.md":
+                text = text.replace("scripts/capture_check.py", "tools/aplus-loop/capture_check.py")
+                text = text.replace("--artifact scripts/battery.py", "--artifact tools/aplus-loop/battery.py")
+                text = text.replace("example/DEMO.md", "tools/aplus-loop/DEMO.md")
             content = text.encode("utf-8")
         plan.append((destination, content))
     tracker = (ROOT / "TRACKER.template.md").read_text(encoding="utf-8")

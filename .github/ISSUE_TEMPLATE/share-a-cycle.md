@@ -1,31 +1,46 @@
 ---
 name: Share a cycle
-about: Show one real A+ Loop cycle — the only evidence that matters
+about: Share a first or repeat cycle, including failures and blocked attempts
 title: "Cycle: [your project or operation]"
 labels: cycle
 ---
 
-**Outcome** (the result and its unit, named before grading):
+Share only evidence you have permission to publish. Redacted excerpts are
+welcome; names, customer details, credentials, and private repositories are
+not needed. Use `unknown` or `not measured` instead of guessing.
 
-**Baseline** (grade or measurement, with the source and its date):
+## Context
 
-**The one change** (the single gap you picked, and why that one):
+- Cycle: first / repeat (link the prior cycle if repeat):
+- Participation: independent user / maintainer or internal trial / synthetic example / unknown:
+- A+ Loop version or commit; OS, Python version, and agent/tool if used:
+- Date or observation window:
 
-**Verification source** (the primary record you checked — not a summary of it):
+## What happened
 
-**Observed result** (before → after, same conditions; "no measurable change" is a valid and respected answer):
+**Outcome** (the intended result and unit, named before grading):
 
-**What remains unknown**:
+**Baseline** (measurement or observation, with source and date):
 
-<!-- Sanitized is fine and expected: remove names, customers, and anything
-private. Small honest numbers beat large vague ones. -->
+**One bounded change** (what actually changed, and why):
 
-## First-use feedback (optional)
+**Actual acceptance check** (exact command or manual steps; say if not run):
 
-- Time to the first useful result:
-- Steps where you needed help:
-- Did the check expose an unsupported claim or defect? Include the receipt:
-- Have you chosen to run another cycle?
+**Check status and evidence** (passed / failed / blocked / unknown; actual
+exit code or observation, primary receipt/link, and exact artifact checked):
 
-Label shared observations as reported, observed, or reproduced. A complete
-record with a supplied passed verdict does not authenticate the evidence.
+**Observed result** (before → after under comparable conditions; no measurable
+change is a useful result):
+
+**What remains unknown or blocked**:
+
+## Feedback (optional)
+
+- Time to first useful result, if measured (duration and what you timed):
+- Friction or steps where you needed help:
+- For a repeat cycle: did you choose to use the workflow again, and why?
+
+Label evidence as reported, observed, or reproduced. Passing the record
+checker does not authenticate the underlying result. See the
+[review criteria](https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/ADOPTION.md)
+for how shared cycles are counted.
