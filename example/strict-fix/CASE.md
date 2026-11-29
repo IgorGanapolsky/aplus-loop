@@ -56,7 +56,7 @@ Completeness describes the supplied record; it does not authenticate its claims.
 | Evidence | Reference | What it establishes |
 | --- | --- | --- |
 | Reproduction input | [VIOLATING.md](VIOLATING.md) | Synthetic input above an explicit rubric cap. |
-| Pre-fix checker | [baseline/battery_before_fix.py](baseline/battery_before_fix.py) | The checker before the fix, vendored unchanged. |
+| Pre-fix checker | [baseline/battery_before_fix.py](baseline/battery_before_fix.py) | The checker before the fix, vendored (byte-identical to the original except the final newline). |
 | Current checker | [scripts/battery.py](../../scripts/battery.py) | The checker with the fix and its regression tests in `tests/`. |
 | Current check | `python3 example/strict-fix/reproduce.py` | Whether your local checker rejects this regression fixture now. |
 
