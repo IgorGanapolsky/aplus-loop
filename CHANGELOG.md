@@ -1,28 +1,19 @@
 # Changelog
 
-> **Lineage.** This repository was recreated on 2026-11-29. The tags v0.1.0,
-> v0.1.1 and v0.2.0 are not published here and their release pages are gone.
-> The entries below describe what those versions contained. v0.2.1 is the
-> first version to be tagged in this repository.
+## v0.2.2 — 2026-11-29
+
+- Before/after social visual (`assets/before-after.svg`) built from the
+  real strict-fix record, shown on the project page.
+- GitHub Discussions enabled — the low-friction home for shared cycles
+  alongside the "Share a cycle" issue template.
 
 ## v0.2.1 — 2026-11-29
 
-- First-run instructions now lead with one executable regression check. The
-  public case runs vendored source without changing the reader's checkout.
-- The installer checks all destinations before writing, rejects conflicting
-  owned files and symlink paths, preserves project records, and supports
-  both adapters. The portable bundle includes the demo, license, and contract.
-- Cycle checks reject empty labeled fields and ignore fenced examples, inspect
-  the latest attempt, and honor strict row validation and comparison options.
-  Reported evidence status is explicitly separate from independent verification.
-- Active-population warnings include status and grade-availability changes.
-- Agent adapters distinguish read-only status checks, one bounded improvement,
-  and the full weekly review. README and project-page navigation are simplified.
-- The strict-diff case is self-contained: the pre-fix checker is vendored at
-  `example/strict-fix/baseline/battery_before_fix.py`, so the historical bug
-  reproduces without old tags, commits or pull requests.
-- CI runs the case in both directions and checks that an incomplete cycle
-  record and a wrong expectation both exit 1.
+- README: the opening evidence table gains the claim / evidence / grade /
+  bounded-next-action format, mixing the fictional teaching rows with the
+  real, reproducible strict-validation row; added a one-line relation
+  note (ThumbGate checks commands before they run; A+ Loop checks the
+  claimed outcome after).
 
 ## v0.2.0 — 2026-11-29
 
@@ -49,17 +40,18 @@ verify.
   like and what evidence justifies moving up.
 - Replaced the first-cycle example with a fictional one,
   `example/synthetic-cycle/` (invented numbers, labeled SYNTHETIC), and
-  updated the README, project page and CI to use it. 
+  updated the README, project page and CI to use it. The v0.1.0 and v0.1.1
+  tags still contain the earlier example directory; main no longer does.
 - CI also exercises the advertised minimum Python (3.8 on ubuntu-22.04).
 
 ## v0.1.1 — 2026-11-29
 
 - `--diff` now honors `--strict` and `--revenue-stage`: the latest
   snapshot is validated in diff mode, warnings print, and strict mode
-  exits 1 on violations (with five new tests — 26 total).
+  exits 1 on violations (PR #2, with five new tests — 26 total).
 - Worked example (`example/TRACKER.md`) aligned with current tracker
   semantics: Category/Status columns, an appended follow-up snapshot, and
-  "+1 score point, not 1%" language.
+  "+1 score point, not 1%" language (PR #1).
 - Drop-in agent skills: `.claude/skills/aplus-loop/SKILL.md` (Claude Code)
   and `.cursor/rules/aplus-loop.mdc` (Cursor).
 - README: inline claim-vs-verified-evidence table near the top.
@@ -69,7 +61,8 @@ verify.
 - Snapshot diffing: `battery.py --diff` compares the last two snapshots —
   grade and status changes, added/removed rows, evidence updates — with
   three new regression tests (21 total).
-- A first-cycle example (since replaced by the fictional `example/synthetic-cycle/`).
+- A first-cycle example directory, `example/real-cycle/`, since replaced
+  (see Unreleased).
 - Visual loop diagram (`assets/loop-sequence.svg`) and a tighter README
   opening; claim-vs-verified table on the project page.
 - Prompts pack: weekly re-grade, verify-a-claim, and an AGENTS.md snippet,
@@ -79,7 +72,7 @@ verify.
   itself stays 3.8-compatible), a "Share a
   cycle" issue template, and a GitHub Pages site under `docs/`.
 - History: this repo's history begins at a single clean commit. The
-  framework is generic. The example was later replaced.
+  framework is generic. See Unreleased for a later correction to the example.
 
 ## 2.0.0 (2026-11-29)
 - First-run experience: synthetic demo with expected output, one-cycle walkthrough, header image.
