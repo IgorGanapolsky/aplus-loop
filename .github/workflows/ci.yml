@@ -30,6 +30,18 @@ jobs:
           python scripts/battery.py example/strict-fix/TRACKER.md --check-cycle --strict --diff
       - name: Reproduce strict-diff rejection
         run: python example/strict-fix/reproduce.py
+      - name: Vendored pre-fix checker still shows the bug (expected)
+        run: python example/strict-fix/reproduce.py --battery example/strict-fix/baseline/battery_before_fix.py --expect bug
+      - name: Negative cases exit 1 with captured exit codes
+        run: |
+          rc=0
+          python scripts/battery.py example/DEMO.md --check-cycle || rc=$?
+          echo "incomplete record exit code: $rc"
+          test "$rc" -eq 1
+          rc=0
+          python example/strict-fix/reproduce.py --battery example/strict-fix/baseline/battery_before_fix.py || rc=$?
+          echo "fixed-expectation on the pre-fix checker exit code: $rc"
+          test "$rc" -eq 1
 
   test-min-python:
     runs-on: ubuntu-22.04
