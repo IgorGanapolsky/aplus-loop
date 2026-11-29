@@ -114,7 +114,7 @@ class InstallationSafetyTests(unittest.TestCase):
             commands = re.findall(r"```sh\n(.*?)\n```", content, re.DOTALL)
             self.assertTrue(commands)
             for block in commands:
-                for line in block.splitlines():
+                for line in block.replace("\\\n", "").splitlines():
                     args = shlex.split(line, comments=True)
                     if not args:
                         continue

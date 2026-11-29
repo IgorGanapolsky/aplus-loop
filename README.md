@@ -21,11 +21,16 @@ checker and optional Claude Code / Cursor adapters.
 
 ## Where it fits
 
-| Layer | Example approach | What it establishes | What it does not establish |
+Use the loop alongside your execution workflow and existing tests:
+
+| Layer | What to use | What it establishes | What it does not establish |
 | :--- | :--- | :--- | :--- |
-| **Execution continuity** | Ralph Loop | The agent kept working across fresh context windows | Whether the work solved a real problem |
-| **System correctness** | pstack | The code and state transitions hold under retries and edge cases | Whether anyone used the result, or an external claim is true |
-| **Outcome accountability** | **A+ Loop** | The agent's claim matches checked evidence, and the recorded outcome moved | Causality — a checked record is not proof the change caused the result |
+| **Execution continuity** | Your agent's execution loop | Work continued under that loop's controls | That the result solved the intended problem |
+| **Observed behavior** | The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
+| **Outcome record** | **A+ Loop** | The supplied tracker and cycle record satisfy the requested validation rules | Evidence authenticity, a true reported verdict, or causality |
+
+The workflow asks you to inspect evidence. The validator cannot establish that
+an agent's claim is true or that an outcome moved merely because a record passes.
 
 ## Run the first check
 
@@ -70,7 +75,7 @@ python3 scripts/install.py --target /path/to/your-project --agent both
 
 Choose `--agent claude`, `--agent cursor`, `--agent both`, or `--agent none`
 for the local tools without an adapter. The installer copies the checker,
-demo, template, rubric, cycle contract, getting-started guide, license, and
+optional check recorder, demo, template, rubric, guides, license, and
 selected adapters. It makes no network requests and starts no agent or
 background job.
 
@@ -93,6 +98,25 @@ row is enough; replace or remove inapplicable starter rows. Follow the
 `tools/aplus-loop/GETTING_STARTED.md` in the installed project for the steps
 and a clearly fictional one-row example. See also the
 [cycle-record contract](docs/CYCLE_RECORD.md).
+
+### Save the actual check output
+
+The optional recorder saves a command's output, exit code, timing, and named
+file hashes in a new local receipt. From the source checkout:
+
+```sh
+python3 scripts/capture_check.py \
+  --output .aplus/evidence/demo-check.json \
+  --artifact example/DEMO.md --artifact scripts/battery.py \
+  -- python3 scripts/battery.py example/DEMO.md --strict
+```
+
+For your own cycle, capture the baseline before changing anything, then the
+same acceptance check afterward under a new receipt name. In an installed
+project, use `tools/aplus-loop/capture_check.py` and the bundled
+`CHECK_RECEIPTS.md`. The helper executes only the command you explicitly pass;
+it never runs commands from a tracker or retries a failed check. Receipts stay
+local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
 ## How the loop works
 
@@ -185,6 +209,11 @@ whether the person chooses to repeat the workflow.
 [Share a cycle](https://github.com/IgorGanapolsky/aplus-loop/issues/new?template=share-a-cycle.md)
 with evidence you have permission to publish, or read the
 [contribution guide](CONTRIBUTING.md).
+
+The [adoption guide](docs/ADOPTION.md) defines how shared first and repeat cycles
+can be assessed without equating internal trials or issue counts with users.
+The [promotion copy](docs/PROMOTION.md) provides factual drafts for the canonical
+repo; it does not start a publishing job.
 
 ## Development
 

@@ -2,7 +2,8 @@
 
 This guide is installed as `tools/aplus-loop/GETTING_STARTED.md`. Run the
 commands below from your project root; the original A+ Loop clone is not needed.
-Python 3.8+ is required. These local tools make no network requests or model calls.
+Python 3.8+ is required. The validator makes no network requests or model calls.
+The optional check recorder executes the command you explicitly supply.
 
 ## 1. Check the installation
 
@@ -12,6 +13,21 @@ python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
 
 Expect exit 0, three active rows, and an average of 45.0/100. The demo is
 fictional teaching data, not a user result.
+
+To retain an actual run receipt for this demo check:
+
+```sh
+python3 tools/aplus-loop/capture_check.py \
+  --output .aplus/evidence/demo-check.json \
+  --artifact tools/aplus-loop/DEMO.md \
+  --artifact tools/aplus-loop/battery.py \
+  -- python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
+```
+
+Each receipt path must be new. For your own check, use your actual command and
+relevant files; save separate baseline and after receipts. Read the bundled
+[check-receipt guide](CHECK_RECEIPTS.md) for timeout, output limits, and local
+data handling. This captures an observation; it does not grade an outcome.
 
 ## 2. Record a baseline before changing anything
 

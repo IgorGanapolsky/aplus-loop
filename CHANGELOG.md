@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Optional `capture_check.py` records an explicitly supplied command's output,
+  exit code, timing, and named artifact hashes before and after. It has bounded
+  retained output, a timeout, no automatic retries, and no receipt overwrite.
+  The recorder and its guide are included in fresh-project installations.
+- First/repeat cycle reporting and an adoption review guide separate independent
+  use from internal trials, examples, blocked attempts, and duplicate reports.
+- Reusable promotion drafts and an existing-scheduler handoff use the canonical
+  repository and verifiable claims. They do not publish or start a schedule.
+- README positioning now distinguishes an execution loop, an actual acceptance
+  check, and record validation without claiming the validator authenticates outcomes.
+
 - Responsive project page with a prominent runnable check, readable before/after
   results, light and dark themes, and a direct path into a first cycle.
 - Separate Chromium/WebKit checks for phone, tablet, and desktop layouts; CI

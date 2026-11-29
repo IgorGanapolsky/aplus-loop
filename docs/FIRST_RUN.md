@@ -1,8 +1,8 @@
 # Your first useful cycle
 
 Start with a check you can reproduce, then use the same discipline for your
-own work. Python 3.8+ is required. The local tools make no network requests
-and call no model.
+own work. Python 3.8+ is required. The validator and installer make no network
+requests and call no model; the optional recorder runs your chosen command.
 
 ## 1. Run the public engineering case
 
@@ -45,7 +45,7 @@ From your project root, validate the copied demo:
 python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
 ```
 
-The checker, template, rubric, demo, license, contract, and getting-started guide are copied into
+The checker, check recorder, template, rubric, demo, license, and guides are copied into
 `tools/aplus-loop/`; the selected agent adapter is placed in its native location.
 The tools continue to work independently of the original clone. Continue with
 `tools/aplus-loop/GETTING_STARTED.md` inside your project, or read the same
@@ -65,6 +65,9 @@ Do not invent a score to make validation pass.
 Use a concrete outcome such as “both strict CLI modes reject this invalid
 input” or “a new reader can complete the first task without assistance.”
 Record the baseline and conditions before making the change.
+The optional [check recorder](CHECK_RECEIPTS.md) retains actual command output,
+exit codes, timing, and named file hashes. Use separate new receipt paths for
+the baseline and after check; review the evidence before recording a verdict.
 The installed guide includes a [complete one-row teaching example](INSTALLED.md#complete-one-row-example).
 Its observations are fictional; use your own executed check and recorded
 result when completing a real cycle.
