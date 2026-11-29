@@ -5,10 +5,10 @@
 > The entries below describe what those versions contained. v0.2.1 is the
 > first version to be tagged in this repository.
 
-## v0.2.1 (unreleased until verified)
+## v0.2.1 — 2026-11-29
 
 - First-run instructions now lead with one executable regression check. The
-  public case uses pinned source without changing the reader's checkout.
+  public case runs vendored source without changing the reader's checkout.
 - The installer checks all destinations before writing, rejects conflicting
   owned files and symlink paths, preserves project records, and supports
   both adapters. The portable bundle includes the demo, license, and contract.
