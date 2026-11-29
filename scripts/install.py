@@ -16,6 +16,7 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("TRACKER.template.md", "tools/aplus-loop/TRACKER.template.md"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
           ("docs/CYCLE_RECORD.md", "tools/aplus-loop/CYCLE_RECORD.md"),
+          ("docs/INSTALLED.md", "tools/aplus-loop/GETTING_STARTED.md"),
           ("example/DEMO.md", "tools/aplus-loop/DEMO.md"),
           ("LICENSE", "tools/aplus-loop/LICENSE")]
 INTEGRATIONS = {"claude": ("install/skill.md.tmpl", ".claude/skills/aplus-loop/SKILL.md"),
@@ -29,9 +30,12 @@ def installation_plan(agent):
     plan = []
     for source, destination in mapping:
         content = (ROOT / source).read_bytes()
-        if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md"):
+        if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md"):
             text = content.decode("utf-8").replace("python3 scripts/battery.py", "python3 tools/aplus-loop/battery.py")
             text = text.replace("(docs/CYCLE_RECORD.md)", "(CYCLE_RECORD.md)")
+            if source == "docs/INSTALLED.md":
+                text = text.replace("(../RUBRIC.md)", "(RUBRIC.md)")
+                text = text.replace("(../TRACKER.template.md)", "(TRACKER.template.md)")
             content = text.encode("utf-8")
         plan.append((destination, content))
     tracker = (ROOT / "TRACKER.template.md").read_text(encoding="utf-8")
@@ -121,6 +125,7 @@ def main(argv=None):
         print("kept existing (not overwritten): {}".format(target / path))
     print("next:   from the target project, run: python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict")
     print("then:   fill in TRACKER.md and run: python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle")
+    print("guide:  tools/aplus-loop/GETTING_STARTED.md has the steps and a fictional one-row example")
     print("Local files copied. No agent or background work was started.")
     return 0
 

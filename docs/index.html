@@ -1,73 +1,240 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The A+ Loop — outcome accountability for AI-agent work</title>
-<meta name="description" content="Turn an AI agent's claims into one verified outcome you can check. Zero-dependency Markdown + Python accountability loop.">
-<style>
-  :root { color-scheme: light dark; }
-  body { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; margin: 0; line-height: 1.55; }
-  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
-  h1 { font-size: 2.2rem; margin: 0 0 8px; }
-  .tag { font-size: 1.15rem; opacity: .85; margin: 0 0 28px; }
-  .seq { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 24px 0 8px; }
-  .step { border: 1.5px solid #2f9e6e; border-radius: 10px; padding: 8px 12px; font-weight: 600; }
-  .arr { opacity: .6; }
-  .loop-note { opacity: .7; font-size: .9rem; margin-bottom: 28px; }
-  pre { background: rgba(127,127,127,.14); padding: 14px 16px; border-radius: 10px; overflow-x: auto; }
-  code { font-family: ui-monospace, Menlo, Consolas, monospace; }
-  table { border-collapse: collapse; width: 100%; margin: 12px 0 28px; font-size: .95rem; }
-  th, td { border: 1px solid rgba(127,127,127,.35); padding: 8px 10px; text-align: left; }
-  a { color: #2f9e6e; }
-  .fine { opacity: .7; font-size: .9rem; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>The A+ Loop — turn “done” into a result you can check</title>
+  <meta name="description" content="Record a baseline, make one bounded change, and check the result. A small, zero-dependency Markdown and Python loop for AI-agent work.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f7f9f7; --surface: #ffffff; --ink: #172d28; --muted: #50665e;
+      --line: #cbd9d1; --accent: #146b4c; --accent-soft: #e6f3eb;
+      --button-ink: #ffffff; --terminal: #142b29; --terminal-ink: #e6f3eb;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 24px; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible, pre:focus-visible, section:focus-visible { outline: 3px solid var(--accent); outline-offset: 5px; }
+    p, h1, h2, h3, ul, ol, dl, figure { margin: 0; }
+    p + p { margin-top: 14px; }
+    h1, h2, h3 { line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; }
+    h1 { font-size: clamp(2.35rem, 5.2vw, 3.8rem); max-width: 13ch; }
+    h2 { font-size: clamp(1.75rem, 3vw, 2.25rem); }
+    h3 { font-size: 1.15rem; }
+    code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: .9em; }
+    p code, li code, dd code { overflow-wrap: anywhere; }
+    .wrap { width: min(1120px, 100% - 48px); margin-inline: auto; }
+    .skip { position: absolute; left: 16px; top: -100px; padding: 12px 16px; z-index: 2; background: var(--surface); }
+    .skip:focus { top: 12px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 24px; border-bottom: 1px solid var(--line); }
+    .brand { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-weight: 750; color: var(--ink); text-decoration: none; }
+    .mark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: var(--button-ink); font-size: 1.2rem; }
+    nav { display: flex; align-items: center; gap: 16px; }
+    nav a, .footer a { display: inline-flex; align-items: center; min-height: 44px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); align-items: center; gap: 56px; padding-block: 64px; }
+    .eyebrow { color: var(--accent); font-size: .78rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; margin-bottom: 18px; }
+    .lead { color: var(--muted); font-size: 1.13rem; max-width: 47ch; margin-top: 24px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 28px; }
+    .button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 650; text-align: center; }
+    .button:hover { border-color: var(--accent); }
+    .button.primary { color: var(--button-ink); background: var(--accent); border-color: var(--accent); }
+    .meta { margin-top: 20px; color: var(--muted); font-size: .87rem; }
+    .receipt { min-width: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); overflow: hidden; }
+    .receipt-head { padding: 22px 24px 18px; border-bottom: 1px solid var(--line); }
+    .receipt-head .eyebrow { margin-bottom: 8px; }
+    .receipt-head h2 { font-size: 1.45rem; }
+    .receipt-body { padding: 24px; }
+    .receipt-body > p { color: var(--muted); font-size: .94rem; }
+    .results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 20px; }
+    .result { padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+    .result.after { background: var(--accent-soft); border-color: var(--accent); }
+    .result dt { font-size: .75rem; font-weight: 750; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .result dd { margin: 8px 0 0; font-size: .92rem; }
+    .result strong { display: block; margin-bottom: 4px; font-size: 1.1rem; }
+    .result code { display: block; white-space: nowrap; }
+    .receipt-note { padding: 14px 24px; border-top: 1px solid var(--line); font-size: .82rem; color: var(--muted); }
+    .section { padding-block: 48px; border-top: 1px solid var(--line); }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+    .section-heading p { color: var(--muted); max-width: 44ch; }
+    .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+    .columns > *, .checks > *, .steps > * { min-width: 0; }
+    .label { color: var(--muted); font-size: .82rem; font-weight: 700; margin-bottom: 10px; }
+    pre { margin: 0; padding: 20px; max-width: 100%; overflow-x: auto; border-radius: 12px; background: var(--terminal); color: var(--terminal-ink); font-size: .93rem; line-height: 1.8; }
+    pre code { font-size: inherit; }
+    .output { color: #b7efce; }
+    .explain { margin-top: 16px; color: var(--muted); font-size: .94rem; }
+    .explain a { display: inline-block; padding-block: 6px; }
+    .note { padding: 18px 20px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; margin-top: 28px; font-size: .94rem; }
+    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; list-style: none; padding: 0; margin-bottom: 28px; counter-reset: step; }
+    .steps li { counter-increment: step; }
+    .steps li::before { content: "0" counter(step); display: block; color: var(--accent); font: 700 .85rem ui-monospace, Menlo, Consolas, monospace; margin-bottom: 14px; }
+    .steps p { margin-top: 10px; color: var(--muted); }
+    .checks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+    .checks dt { font-weight: 700; margin-bottom: 10px; }
+    .checks dd { margin: 0; color: var(--muted); }
+    .share { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 32px; }
+    .share p { max-width: 65ch; color: var(--muted); margin-top: 16px; }
+    .share .actions { margin-top: 0; flex-direction: column; align-items: stretch; }
+    .footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 24px; padding-block: 24px 40px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #111c1b; --surface: #182724; --ink: #edf5ef; --muted: #b0c4ba; --line: #384e43; --accent: #a4e6bd; --accent-soft: #223b30; --button-ink: #10291d; --terminal: #0c1514; }
+    }
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-block: 48px; }
+      h1 { max-width: 19ch; }
+      .section-heading { display: block; }
+      .section-heading p { margin-top: 12px; }
+      .columns { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+      .share { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+      .share .actions { flex-direction: row; flex-wrap: wrap; }
+    }
+    @media (max-width: 680px) {
+      .wrap { width: calc(100% - 32px); }
+      .header { padding-block: 16px; gap: 12px; }
+      .brand { gap: 9px; font-size: .93rem; }
+      nav { gap: 8px; }
+      nav a { font-size: .85rem; padding-inline: 4px; }
+      nav .guide-link { display: none; }
+      .hero { grid-template-columns: minmax(0, 1fr); padding-block: 36px; gap: 32px; }
+      h1 { max-width: 15ch; }
+      .eyebrow { font-size: .72rem; margin-bottom: 14px; }
+      .lead { font-size: 1.04rem; margin-top: 18px; }
+      .actions { margin-top: 22px; }
+      .hero .actions .button { flex: 1 1 180px; }
+      .receipt-head, .receipt-body { padding: 20px; }
+      .result { padding: 12px; }
+      .result code { font-size: .85em; }
+      .receipt-note { padding: 14px 20px; }
+      .section { padding-block: 36px; }
+      .steps, .checks { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+      .steps li::before { margin-bottom: 8px; }
+      pre { padding: 16px; font-size: .83rem; }
+      .share .actions .button { flex: 1 1 160px; }
+    }
+    @media (max-width: 380px) {
+      .results { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
 </head>
 <body>
-<main>
-  <h1>The A+ Loop</h1>
-  <p class="tag">An agent said it shipped. You cannot tell whether anything useful happened.
-  This loop forces the claim → evidence → check sequence into a Markdown file you can re-run.</p>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="wrap header">
+    <a class="brand" href="#main"><span class="mark" aria-hidden="true">A+</span>The A+ Loop</a>
+    <nav aria-label="Primary">
+      <a class="guide-link" href="#first-cycle">First cycle</a>
+      <a href="https://github.com/IgorGanapolsky/aplus-loop">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="headline">
+      <div>
+        <p class="eyebrow">Outcome accountability for AI-agent work</p>
+        <h1 id="headline">Turn “done” into a result you can check.</h1>
+        <p class="lead">Record a baseline, make one bounded change, and run the acceptance check. Keep the evidence and next decision together in Markdown.</p>
+        <div class="actions">
+          <a class="button primary" href="#first-check">Run the first check <span aria-hidden="true">&nbsp;↓</span></a>
+          <a class="button" href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/example/strict-fix/CASE.md">Read the real case</a>
+        </div>
+        <p class="meta">Python 3.8+ · Zero runtime dependencies · MIT</p>
+      </div>
+      <figure class="receipt" aria-labelledby="case-title">
+        <div class="receipt-head">
+          <p class="eyebrow">A result you can reproduce</p>
+          <h2 id="case-title">The loop caught its own checker.</h2>
+        </div>
+        <div class="receipt-body">
+          <p>The claim: both strict modes reject the same invalid tracker. The check found a mismatch.</p>
+          <div class="results">
+            <dl class="result">
+              <dt>Before</dt>
+              <dd><strong>Inconsistent</strong><code>summary: exit 1</code><code>diff: exit 0</code></dd>
+            </dl>
+            <dl class="result after">
+              <dt>After</dt>
+              <dd><strong>Both reject</strong><code>summary: exit 1</code><code>diff: exit 1</code></dd>
+            </dl>
+          </div>
+          <p>Run the current and vendored pre-fix checkers against one intentionally invalid fixture. No account or API key needed.</p>
+        </div>
+        <figcaption class="receipt-note">One local CLI behavior. External outcomes and evidence authenticity are outside this check.</figcaption>
+      </figure>
+    </section>
 
-  <div class="seq">
-    <span class="step">1 · Name outcome</span><span class="arr">→</span>
-    <span class="step">2 · Grade + evidence</span><span class="arr">→</span>
-    <span class="step">3 · Pick one gap</span><span class="arr">→</span>
-    <span class="step">4 · Change</span><span class="arr">→</span>
-    <span class="step">5 · Verify</span><span class="arr">→</span>
-    <span class="step">6 · Append</span>
-  </div>
-  <p class="loop-note">Repeat weekly. Never edit an old snapshot — append a new one and diff.</p>
-
-  <h2>Try it (60 seconds, zero dependencies)</h2>
-  <pre><code>git clone https://github.com/IgorGanapolsky/aplus-loop.git
+    <section id="first-check" class="section" tabindex="-1" aria-labelledby="check-title">
+      <div class="section-heading">
+        <h2 id="check-title">Start with a check you can run.</h2>
+        <p>Git and Python 3.8+ are all you need. The checker makes no network requests or model calls.</p>
+      </div>
+      <div class="columns">
+        <div>
+          <p class="label">1. Clone the repo and run the reproduction</p>
+          <pre tabindex="0" aria-label="First check commands"><code>git clone https://github.com/IgorGanapolsky/aplus-loop.git
 cd aplus-loop
-python3 scripts/battery.py example/DEMO.md --strict
-python3 scripts/battery.py example/synthetic-cycle/TRACKER.md --diff</code></pre>
+python3 example/strict-fix/reproduce.py</code></pre>
+          <p class="explain">This runs a supplied regression check. It does not install anything into another project.</p>
+        </div>
+        <div>
+          <p class="label">2. Compare your output</p>
+          <pre class="output" tabindex="0" aria-label="Expected check output"><code>Observed checker exits: summary=1, diff=1
+PASS: strict summary and strict diff both rejected the supplied cap violation</code></pre>
+          <p class="explain">The fixture must be rejected, so both checker exits are <code>1</code>. The reproduction script itself exits <code>0</code> when this expected behavior is observed. It also prints the check’s scope.</p>
+        </div>
+      </div>
+      <div class="note">Want to see the original failure? The <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/example/strict-fix/CASE.md">case walkthrough</a> runs the vendored pre-fix checker too. Inspect the files and reproduce both sides locally.</div>
+    </section>
 
-  <h2>What a cycle actually looks like</h2>
-  <table>
-    <tr><th>Line</th><th>Claim</th><th>Verified evidence</th><th>Grade</th></tr>
-    <tr><td>Signup form</td><td>"The signup form works"</td><td>6 of 10 fictional test submissions complete; no duplicate-email check</td><td>40/100</td></tr>
-    <tr><td>Launch post</td><td>"The launch post drove interest"</td><td>One fictional post; no replies traced to it</td><td>15/100</td></tr>
-  </table>
-  <p>A fictional first cycle, labeled synthetic: invented numbers that show
-  the format, not a result. It is in the repo under
-  <code>example/synthetic-cycle/</code>.</p>
-  <p><img src="https://raw.githubusercontent.com/IgorGanapolsky/aplus-loop/main/assets/before-after.svg" alt="Before and after: the claim 'strict validation is enforced' graded 40 of 100, and 75 of 100 after the evidence was checked and the fix shipped" style="max-width:100%"></p>
-  <p>And one real one: the loop caught its own checker passing a violating
-  tracker. That cycle — public tags, a public pull request, an invented
-  violating fixture — is under <code>example/strict-fix/</code> in the repo,
-  and the repo's <strong>Discussions</strong> are open for sharing cycles.</p>
+    <section id="first-cycle" class="section" aria-labelledby="cycle-title">
+      <div class="section-heading">
+        <h2 id="cycle-title">Then make one useful change.</h2>
+        <p>A single relevant row is enough to begin. Keep the outcome small enough to check.</p>
+      </div>
+      <ol class="steps">
+        <li><h3>Name the outcome</h3><p>Record the starting observation, its source, and the acceptance check before changing anything.</p></li>
+        <li><h3>Make the change</h3><p>Choose one gap. Work within the project’s authority, time limit, and budget.</p></li>
+        <li><h3>Check and record</h3><p>Run the check, append what happened, and decide what comes next. Preserve failed and blocked results too.</p></li>
+      </ol>
+      <p class="label">From this checkout, install into your project</p>
+      <pre tabindex="0" aria-label="Install command"><code>python3 scripts/install.py --target /path/to/your-project --agent none</code></pre>
+      <p class="explain">Use <code>claude</code>, <code>cursor</code>, or <code>both</code> for an agent adapter. The installer preserves existing trackers and stops before writing conflicting A+ Loop files.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md">Follow the first-cycle guide</a>
+        <a class="button" href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/TRACKER.template.md">Inspect the tracker template</a>
+      </div>
+    </section>
 
-  <h2>The experiment</h2>
-  <p>Five independent users complete a cycle; at least two return for a
-  second. That is the target — not a claim. If you run one, the repo's
-  "Share a cycle" issue template is the receipt.</p>
+    <section class="section" aria-labelledby="meaning-title">
+      <div class="section-heading"><h2 id="meaning-title">Know what “passed” means.</h2></div>
+      <div class="checks">
+        <dl><dt><code>--strict</code></dt><dd>Checks supplied grades, evidence fields, next actions, and requested stage rules. It does not authenticate the evidence.</dd></dl>
+        <dl><dt><code>--check-cycle</code></dt><dd>Checks that the latest cycle record is complete. A complete record may report a failed, blocked, or unknown result.</dd></dl>
+        <dl><dt>Your acceptance check</dt><dd>Establishes the behavior you actually observed under the stated conditions. Broader impact needs separate evidence.</dd></dl>
+      </div>
+      <p class="explain">The tracker records claims and sources; it never runs commands from those fields. Grades are assessments, not measured percentage improvements. <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/CYCLE_RECORD.md">Read the record contract →</a></p>
+    </section>
 
-  <p><a href="https://github.com/IgorGanapolsky/aplus-loop"><strong>Get the framework on GitHub →</strong></a></p>
-  <p class="fine">MIT licensed. Python 3.8+, standard library only. The tool checks the record you
-  supply; it cannot authenticate a receipt or prove causality — the honesty is the feature.</p>
-</main>
+    <section class="section share" aria-labelledby="share-title">
+      <div>
+        <h2 id="share-title">Help test whether the loop helps.</h2>
+        <p>The learning target is five independent users completing a cycle, with two returning for another. That is a target, not a reported result. Share the check, the friction, and whether you would use it again.</p>
+      </div>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/IgorGanapolsky/aplus-loop/issues/new?template=share-a-cycle.md">Share a cycle</a>
+        <a class="button" href="https://github.com/IgorGanapolsky/aplus-loop/discussions">Join the discussion</a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <p>A+ is the ambition. The evidence is the product.</p>
+    <div class="footer-links">
+      <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/LICENSE">MIT license</a>
+      <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/assets/before-after.svg">Before/after visual</a>
+      <a href="https://github.com/IgorGanapolsky/aplus-loop">Source on GitHub</a>
+    </div>
+  </footer>
 </body>
 </html>

@@ -13,11 +13,12 @@
 
   <rect x="640" y="110" width="500" height="380" rx="12" fill="#161b22" stroke="#3fb950" stroke-width="2"/>
   <text x="670" y="165" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#3fb950" font-weight="bold">THE EVIDENCE</text>
-  <text x="670" y="225" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">At v0.1.0, the --diff path passed</text>
-  <text x="670" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">a violating tracker with exit 0.</text>
-  <text x="670" y="315" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">Fixed in PR #2. Reproducible from</text>
-  <text x="670" y="352" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">public tags + an invented fixture.</text>
+  <text x="670" y="225" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">Vendored pre-fix checker:</text>
+  <text x="670" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">strict diff passed invalid input.</text>
+  <text x="670" y="315" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">Current checker: both modes reject.</text>
+  <text x="670" y="352" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" fill="#e6edf3">Run both checks on the same fixture.</text>
   <text x="670" y="445" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="44" fill="#3fb950" font-weight="bold">75 / 100</text>
 
-  <text x="60" y="565" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#8b949e">github.com/IgorGanapolsky/aplus-loop — zero-dependency, MIT</text>
+  <text x="60" y="542" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" fill="#8b949e">Grades are assessments, not measured percentage improvements.</text>
+  <text x="60" y="585" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#8b949e">github.com/IgorGanapolsky/aplus-loop — zero-dependency, MIT</text>
 </svg>
