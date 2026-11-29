@@ -2,6 +2,9 @@
 and use the bundle exactly as the README describes (stdlib only)."""
 
 from pathlib import Path
+import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,6 +84,44 @@ class InstallationSafetyTests(unittest.TestCase):
             self.assertFalse((project / ".claude").exists())
             for name, content in originals.items():
                 self.assertEqual((project / name).read_bytes(), content)
+
+    def test_installed_guide_works_after_source_clone_is_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, project = root / "source-clone", root / "unrelated-project"
+            shutil.copytree(ROOT, source, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            result = subprocess.run(
+                [sys.executable, str(source / "scripts/install.py"), "--target", str(project), "--agent", "none"],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            shutil.rmtree(source)
+
+            guide = project / "tools/aplus-loop/GETTING_STARTED.md"
+            self.assertTrue(guide.is_file())
+            content = guide.read_text(encoding="utf-8")
+            # Every local reference remains usable without the source clone.
+            links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", content)
+            self.assertTrue(links)
+            for link in links:
+                if "://" not in link and not link.startswith("#"):
+                    self.assertTrue((guide.parent / link.split("#", 1)[0]).is_file(), link)
+
+            # Use the documented teaching record, then execute the guide's
+            # actual local commands; no assertions depend on prose wording.
+            examples = re.findall(r"```markdown\n(.*?)\n```", content, re.DOTALL)
+            self.assertEqual(len(examples), 1)
+            (project / "TRACKER.md").write_text(examples[0] + "\n", encoding="utf-8")
+            commands = re.findall(r"```sh\n(.*?)\n```", content, re.DOTALL)
+            self.assertTrue(commands)
+            for block in commands:
+                for line in block.splitlines():
+                    args = shlex.split(line, comments=True)
+                    if not args:
+                        continue
+                    if args[0] == "python3":
+                        args[0] = sys.executable
+                    checked = subprocess.run(args, cwd=project, capture_output=True, text=True, check=False)
+                    self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
 
     def test_conflicting_adapter_stops_before_any_bundle_is_written(self):
         with tempfile.TemporaryDirectory() as directory:

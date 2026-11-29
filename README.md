@@ -60,9 +60,11 @@ From this checkout, point the installer at your project directory:
 python3 scripts/install.py --target /path/to/your-project --agent both
 ```
 
-Choose `--agent claude`, `--agent cursor`, or `--agent both`. The installer
-copies the checker, demo, template, rubric, cycle contract, license, and selected
-adapters. It makes no network requests and starts no agent or background job.
+Choose `--agent claude`, `--agent cursor`, `--agent both`, or `--agent none`
+for the local tools without an adapter. The installer copies the checker,
+demo, template, rubric, cycle contract, getting-started guide, license, and
+selected adapters. It makes no network requests and starts no agent or
+background job.
 
 A starter `TRACKER.md` is created only if absent. Existing trackers and
 project instruction files are preserved. Conflicting A+ Loop files stop the
@@ -77,8 +79,11 @@ python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
 python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json
 ```
 
-A blank template intentionally fails completeness checks. Follow the
-[first-cycle walkthrough](docs/FIRST_RUN.md) or inspect the
+A blank template intentionally fails completeness checks. One relevant active
+row is enough; replace or remove inapplicable starter rows. Follow the
+[first-cycle walkthrough](docs/FIRST_RUN.md), or open
+`tools/aplus-loop/GETTING_STARTED.md` in the installed project for the steps
+and a clearly fictional one-row example. See also the
 [cycle-record contract](docs/CYCLE_RECORD.md).
 
 ## How the loop works

@@ -14,8 +14,10 @@ python3 example/strict-fix/reproduce.py
 
 The checker should reject the deliberately invalid fixture in both modes:
 `summary=1, diff=1`. The reproduction script exits 0 when that happens.
-[Read the case](../example/strict-fix/CASE.md) for the baseline source,
-patch, historical CI, and exact scope of the result.
+[Read the case](../example/strict-fix/CASE.md) for the vendored pre-fix checker,
+the command that reproduces its historical mismatch, and the exact scope of
+the result. The original patch and CI history are not available in the
+recreated repository; the baseline and current checker can both be run locally.
 
 For an ordinary successful table validation:
 
@@ -43,20 +45,29 @@ From your project root, validate the copied demo:
 python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
 ```
 
-The checker, template, rubric, demo, license, and contract are copied into
+The checker, template, rubric, demo, license, contract, and getting-started guide are copied into
 `tools/aplus-loop/`; the selected agent adapter is placed in its native location.
-The tools continue to work independently of the original clone.
+The tools continue to work independently of the original clone. Continue with
+`tools/aplus-loop/GETTING_STARTED.md` inside your project, or read the same
+[installed-project guide here](INSTALLED.md).
 
 ## 3. Choose one outcome and record the baseline
 
-Start with a few relevant rows. For each, supply an assessed grade or mark it
-unknown, identify the source and observation time, and name the next action.
+**One relevant active row is enough for a first cycle.** Replace the starter
+item names and remove inapplicable, unused template rows; an internal code
+improvement does not need a distribution row. Preserve real earlier
+observations when updating an existing tracker. For each relevant row,
+supply an assessed grade or mark it unknown, identify the source and
+observation time, and name the next action.
 An unknown grade is excluded from the average and warns under strict checks.
 Do not invent a score to make validation pass.
 
 Use a concrete outcome such as “both strict CLI modes reject this invalid
 input” or “a new reader can complete the first task without assistance.”
 Record the baseline and conditions before making the change.
+The installed guide includes a [complete one-row teaching example](INSTALLED.md#complete-one-row-example).
+Its observations are fictional; use your own executed check and recorded
+result when completing a real cycle.
 
 ## 4. Make one bounded change and run its acceptance check
 

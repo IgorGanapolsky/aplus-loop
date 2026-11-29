@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Responsive project page with a prominent runnable check, readable before/after
+  results, light and dark themes, and a direct path into a first cycle.
+- Separate Chromium/WebKit checks for phone, tablet, and desktop layouts; CI
+  saves screenshots and measurements for review. No new CLI runtime dependency.
+- First-run guidance now starts with one relevant row, includes `--agent none`,
+  and travels with the installed tools as `GETTING_STARTED.md`.
+- Project page and social visual now reference the bundled pre-fix checker,
+  matching the current reproducible case without historical tag or PR links.
+- Clarification: `--check-cycle` checks record completeness. It does not run the
+  acceptance check, authenticate evidence, or establish that a reported verdict
+  is true.
+
 ## v0.2.2 — 2026-11-29
 
 - Before/after social visual (`assets/before-after.svg`) built from the
