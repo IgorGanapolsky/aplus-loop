@@ -3,11 +3,11 @@
 **Claim:** strict snapshot comparisons enforce the same supplied revenue-stage
 rules as strict summaries.
 
-On 2026-11-29, a public review found that the comparison path silently ignored
+On 2026-11-29, a review found that the comparison path silently ignored
 `--strict` and `--revenue-stage`. With a distribution grade above the rubric's
 zero-stage cap, the summary rejected the input while the comparison reported
-success. [PR #2](https://github.com/IgorGanapolsky/aplus-loop/pull/2) fixed the
-bypass and added five regression tests.
+success. The fix made comparisons validate the latest snapshot and added
+regression tests.
 
 ## Check it now
 
@@ -32,22 +32,19 @@ be replaced with this fixture.
 
 ## Reproduce the historical failure
 
-The historical source is a public commit from this repository. Inspect it
-before running it. This command uses a temporary file and leaves the checkout
-unchanged; it requires that commit to be available in your Git clone.
+The checker as it was before the fix is vendored in this repository at
+[baseline/battery_before_fix.py](baseline/battery_before_fix.py). It needs no
+network, tag, commit or download. Inspect it before running it.
 
 ```sh
-(
-  before=$(mktemp) || exit
-  trap 'rm -f "$before"' EXIT
-  git show af6071f8800a425cc5f119e6aad2be7f6f50e556:scripts/battery.py > "$before" &&
-  python3 example/strict-fix/reproduce.py --battery "$before" --expect bug
-)
+python3 example/strict-fix/reproduce.py \
+  --battery example/strict-fix/baseline/battery_before_fix.py --expect bug
 ```
 
 Expected checker exits: `summary=1, diff=0`. The script succeeds only when it
-observes the historical mismatch. The source version is pinned; it does not
-use a moving branch or download code during the check.
+observes the historical mismatch. Running the same checker without
+`--expect bug` must fail (exit 1), because the old checker does not reject the
+violation in diff mode.
 
 The [existing tracker record](TRACKER.md) keeps the intended outcome, baseline,
 change, check, result, and uncertainty together. Validate its completeness with
@@ -59,11 +56,13 @@ Completeness describes the supplied record; it does not authenticate its claims.
 | Evidence | Reference | What it establishes |
 | --- | --- | --- |
 | Reproduction input | [VIOLATING.md](VIOLATING.md) | Synthetic input above an explicit rubric cap. |
-| Baseline source | [af6071f](https://github.com/IgorGanapolsky/aplus-loop/blob/af6071f8800a425cc5f119e6aad2be7f6f50e556/scripts/battery.py) | The public implementation before the fix. |
-| Patch and regression tests | [PR #2](https://github.com/IgorGanapolsky/aplus-loop/pull/2) | The validation change and five focused regression cases. |
-| Fixed public source | [ca9fef0](https://github.com/IgorGanapolsky/aplus-loop/commit/ca9fef0e83ee7ae1cf9a497d326312d9d0909368) | The merged fix. |
-| Historical CI | [Run 46298661001](https://github.com/IgorGanapolsky/aplus-loop/actions/runs/46298661001) | Passing CI on the subsequent public main commit a6e772d. |
+| Pre-fix checker | [baseline/battery_before_fix.py](baseline/battery_before_fix.py) | The checker before the fix, vendored unchanged. |
+| Current checker | [scripts/battery.py](../../scripts/battery.py) | The checker with the fix and its regression tests in `tests/`. |
 | Current check | `python3 example/strict-fix/reproduce.py` | Whether your local checker rejects this regression fixture now. |
+
+The public commit history for this case was not carried over when the
+repository was recreated, so there is no link to the original patch or CI run.
+The vendored files above are what you can run and read.
 
 This is a reproducible engineering result. It does not establish revenue,
 customer retention, market position, or the effectiveness of every A+ Loop
