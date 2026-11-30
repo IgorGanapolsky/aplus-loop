@@ -1,18 +1,23 @@
 name: A+ Loop tracker check
 
-# Copy scripts/battery.py into your repo, keep your tracker at TRACKER.md.
-# If you used scripts/install.py, the checker is at tools/aplus-loop/battery.py instead; change the path in the run line.
+# Install A+ Loop into your project with scripts/install.py first.
+# Copy this file to .github/workflows/aplus-check.yml in that project.
+# Commit TRACKER.md and the installed tools/aplus-loop/battery.py.
+# If your default branch is not main, update push.branches below.
 # This checks structure only: row format and grades for active items.
 # It does not prove the evidence is true or that the change caused the result.
 on:
   pull_request:
     paths:
       - 'TRACKER.md'
-      - 'scripts/battery.py'
+      - 'tools/aplus-loop/battery.py'
+      - '.github/workflows/aplus-check.yml'
   push:
     branches: [main]
     paths:
       - 'TRACKER.md'
+      - 'tools/aplus-loop/battery.py'
+      - '.github/workflows/aplus-check.yml'
 
 jobs:
   tracker:
@@ -25,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate active tracker rows
-        run: python scripts/battery.py TRACKER.md --strict
+        run: python tools/aplus-loop/battery.py TRACKER.md --strict
       # Opt in once you record full cycles; this fails any PR with an incomplete cycle record.
       # - name: Require a complete cycle record
-      #   run: python scripts/battery.py TRACKER.md --check-cycle --strict
+      #   run: python tools/aplus-loop/battery.py TRACKER.md --check-cycle --strict

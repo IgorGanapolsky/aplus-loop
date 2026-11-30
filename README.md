@@ -118,6 +118,19 @@ project, use `tools/aplus-loop/capture_check.py` and the bundled
 it never runs commands from a tracker or retries a failed check. Receipts stay
 local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
+### Validate tracker changes in GitHub Actions
+
+After installing the tools, copy the [CI starter](starters/aplus-check.yml) to
+`.github/workflows/aplus-check.yml` in your project. Commit the installed checker
+and your completed `TRACKER.md`; change the starter's `main` branch filter if
+your default branch has another name.
+
+The workflow validates active tracker rows when the tracker, installed checker,
+or workflow changes. It uses read-only repository permissions and makes no model
+calls. The commented `--check-cycle` step is available when you also want to
+require a complete cycle record. Inspect the actual acceptance-check receipts
+separately; the workflow validates the supplied record.
+
 ## How the loop works
 
 ![Name outcome, grade with evidence, pick one gap, change, verify, append](assets/loop-sequence.svg)
