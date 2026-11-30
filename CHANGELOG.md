@@ -7,6 +7,14 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- `--max-age-hours H` fails active rows whose newest evidence date is older
+  than `H` hours, undated, or in the future. Unknown age is a failure, not a pass.
+  Rows citing `fact:NAME` take the facts' observation time when `--facts` is given.
+- `--facts FILE` reads machine-collected facts from the system of record:
+  cross-source checks fail when values disagree beyond a tolerance, rows citing
+  `fact:NAME` fail when the value is missing, and a goal line reports progress
+  against a target. `null` stays unknown, never zero.
+- New [verified-facts guide](docs/VERIFIED_FACTS.md) and synthetic example.
 - Optional `collect.py` fetches evidence from the source: Stripe net revenue,
   Microsoft Clarity sessions and users, App Store Connect first-time downloads
   and proceeds, inbox reply speed over IMAP, and any JSON API. Each value is
