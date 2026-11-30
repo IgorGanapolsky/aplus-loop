@@ -19,6 +19,19 @@ naming, not a release in the current v0.x sequence.
   `--fetched-categories`, `--max-age-days`, and `--allow-relayed` tune it.
 - Added a scheduled CI starter that runs the collectors with repository
   secrets and commits the log as the Actions bot, and an evidence guide.
+- Gates. Optional `Check` and `Freshness` tracker columns. With the new
+  `--run-checks` flag the checker runs each active row's command (no shell,
+  per-command timeout) and fails when a declared data source is older than
+  its limit (`json:PATH#key <= 7d` or `git:PATH <= 36h`). Without the flag
+  nothing executes; gate syntax is still validated (exit 2 when malformed).
+- `agents:` checks read the command from the project's own AGENTS.md
+  (`agents:#section-slug`, or a pinned `` agents:`command` ``) and fail when
+  the rule is renamed, removed, or its command changes.
+- The GitHub Actions starter now runs gates on every pull request (no path
+  filter, so it can be a required check), on pushes to `main`, and daily on a
+  schedule, with full history for `git:` freshness.
+- New guide `docs/GATES.md` (installed as `tools/aplus-loop/GATES.md`) and a
+  synthetic `example/gates/` tracker.
 - Optional `Freshness` column (`source=...; as-of=YYYY-MM-DD; max-age-days=N`) and
   `--today` flag: `--strict` now warns on stale or malformed freshness cells.
   Trackers without the column are unaffected. Offline; the as-of date is trusted.

@@ -55,7 +55,8 @@ Fill the Selected improvement section with the target, baseline, one
 authorized change, acceptance check, and a work limit. Make the change,
 then run the same check against the changed artifact. Save its actual result,
 including a failure or blocker. The A+ Loop checker does not run this check
-for you. A subjective score increase cannot replace it.
+for you unless you declare it in the row's Check column and pass
+`--run-checks` ([gates](GATES.md)). A subjective score increase cannot replace it.
 
 ## 4. Record the result and validate the record
 
