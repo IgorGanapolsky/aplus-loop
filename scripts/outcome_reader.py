@@ -44,11 +44,23 @@ def iso(moment):
     return moment.astimezone(timezone.utc).replace(microsecond=0).isoformat()
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: urllib would otherwise resend the Authorization
+    header to the new location, including another host or plain HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ReadError("{} redirected (HTTP {}) to {}; redirects are not followed, so the token "
+                        "is never sent elsewhere. Use the final URL.".format(redact(req.full_url), code, redact(newurl)))
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def http_get_json(url, headers, timeout):
     """GET a URL and decode JSON. Tests replace this function."""
     request = urllib.request.Request(url, headers=dict(headers, Accept="application/json"))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with OPENER.open(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         raise ReadError("{} returned HTTP {}".format(redact(url), error.code))

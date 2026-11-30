@@ -122,7 +122,9 @@ def decide(payload, environ=None):
         max_age = float(environ.get("APLUS_RECEIPT_MAX_AGE_HOURS", "24"))
     except ValueError:
         max_age = 24.0
-    cited = sorted(set(re.findall(r"(?:\S*/)?" + re.escape(folder) + r"/[^\s`'\")\]]+\.json", text)))
+    # Keep Markdown and quote characters out of the path on both sides: `path`, [x](path), "path".
+    stop = "[^\\s`'\"()\\[\\]<>]"
+    cited = sorted(set(re.findall("(?:" + stop + "*/)?" + re.escape(folder) + "/" + stop + "+\\.json", text)))
     problems = []
     for citation in cited:
         path = Path(citation)

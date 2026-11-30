@@ -135,6 +135,36 @@ class OutcomeReaderTests(unittest.TestCase):
         self.assertIsNone(receipt["window"])
         self.assertIn("window set by the URL", out)
 
+    def test_redirects_are_refused_so_tokens_stay_put(self):
+        import http.server
+        import threading
+        received = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                received.append((self.path, self.headers.get("Authorization")))
+                if self.path.startswith("/start"):
+                    self.send_response(302)
+                    self.send_header("Location", "http://127.0.0.1:{}/elsewhere".format(self.server.server_port))
+                    self.end_headers()
+                else:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"n": 1}')
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        url = "http://127.0.0.1:{}/start?token=abc".format(server.server_port)
+        with self.assertRaises(outcome_reader.ReadError) as caught:
+            outcome_reader.http_get_json(url, {"Authorization": "Bearer secret"}, 5)
+        self.assertIn("not followed", str(caught.exception))
+        self.assertNotIn("abc", str(caught.exception))
+        self.assertEqual([path for path, _ in received], ["/start?token=abc"])  # never reached /elsewhere
+
     def test_json_reading_rejects_http_and_missing_paths(self):
         code, _, err = self.run_main("json", "--output", str(self.root / "a.json"), "--url", "http://example.com/x",
                                      "--field", "n=a")

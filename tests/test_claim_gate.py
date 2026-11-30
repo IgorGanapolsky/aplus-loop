@@ -49,6 +49,13 @@ class ClaimGateTests(unittest.TestCase):
         path = self.receipt("after.json")
         self.assertIsNone(self.decide("Fixed. Acceptance check passed (receipt {}).".format(path)))
 
+    def test_receipt_inside_markdown_formatting_is_found(self):
+        path = self.receipt("after.json")
+        absolute = str(self.root / path)
+        for text in ("Fixed, see `{}`.", "Fixed: [receipt]({})", 'Fixed ("{}")', "Fixed <{}>"):
+            self.assertIsNone(self.decide(text.format(absolute)), text)
+            self.assertIsNone(self.decide(text.format(path)), text)
+
     def test_failing_receipt_is_named(self):
         path = self.receipt("after.json", command_returncode=3)
         verdict = self.decide("Fixed and verified, see {}".format(path))
