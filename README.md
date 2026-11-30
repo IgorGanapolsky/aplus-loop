@@ -129,7 +129,9 @@ an append-only log, and prints a token such as
 `auto:stripe.net_revenue_usd=24.99@3f2a9c1b7d4e` for the evidence cell. Then
 `battery.py --evidence-log .aplus/evidence/metrics.jsonl --require-fetched --strict`
 flags rows whose numbers were typed by hand, do not match the log, or are more
-than a week old. Credentials come from environment variables. Run it from the
+than a week old. Credentials (Stripe key, Clarity token, App Store Connect key,
+IMAP login) come from environment variables, and it makes network requests to
+those services. Run it from the
 [scheduled CI starter](starters/aplus-collect.yml) so agents cannot write the log.
 [Collectors, warnings, and limits](docs/EVIDENCE.md).
 
@@ -176,18 +178,21 @@ Nothing executes without `--run-checks`. Try the synthetic example:
 `cd example/gates && python3 ../../scripts/battery.py TRACKER.md --run-checks --now 2026-11-30T12:00:00Z`.
 [Syntax, safety, and limits](docs/GATES.md).
 
-### Run gates on every PR and every day in GitHub Actions
+### Check the tracker on every PR and every day in GitHub Actions
 
 After installing the tools, copy the [CI starter](starters/aplus-check.yml) to
 `.github/workflows/aplus-check.yml` in your project. Commit the installed checker
 and your completed `TRACKER.md`; change the starter's `main` branch filter if
 your default branch has another name.
 
-The workflow runs row validation and every gate on each pull request, on pushes
-to `main`, and once a day on a schedule. It has no path filter, so you can make
-"A+ Loop gates" a required status check. It uses read-only repository
-permissions and makes no model calls. The commented `--check-cycle` step is
-available when you also want to require a complete cycle record.
+The workflow runs row validation (`--strict`) on each pull request, on pushes
+to `main`, and once a day on a schedule. It runs no command from the tracker. It
+has no path filter, so you can make "A+ Loop gates" a required status check. It
+uses read-only repository permissions and makes no model calls. Gates are a
+commented opt-in: `--run-checks` runs the commands written in the tracker,
+including ones added in a pull request, so enable it only if you review tracker
+changes like code. The commented `--check-cycle` step is available when you also
+want to require a complete cycle record.
 
 ## How the loop works
 
