@@ -56,6 +56,12 @@ or `not checked` is not a completed evidence record. The validator can recognize
 missing fields and common placeholders; a person or authorized verifier must
 still inspect the source.
 
+An active row may declare the data it depends on in an optional `Freshness`
+column: `source=NAME; as-of=YYYY-MM-DD; max-age-days=N`. `--strict` warns when the
+as-of date is older than the maximum (checked against `--today`, default the
+local date) or the cell is malformed. The checker compares dates offline; it
+trusts the as-of date and does not read the source.
+
 Use `Status` to distinguish `active`, `paused`, `retired`, and `out-of-scope`.
 An omitted status means active for compatibility with older trackers. Explain
 why an item is inactive. Inactive items stay in the record but do not enter the
