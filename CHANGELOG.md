@@ -7,6 +7,10 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- The CI starter now validates rows only by default; `--run-checks` is a commented
+  opt-in. SECURITY.md, README, GATES, INSTALLED, the site and the evidence-runner
+  note now state that gates run tracker commands and that `collect.py` uses
+  credentials and the network. No feature was changed.
 - `battery.py --revenue-from-log` takes the revenue stage from the newest fetched
   `stripe.paid_charges` record in the evidence log, and exits 1 with status
   `contradicted` when `--revenue-stage` claims more than Stripe supports.
