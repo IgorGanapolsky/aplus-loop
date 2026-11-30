@@ -135,6 +135,12 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("check_contradicted", self.codes(report))
 
+    def test_now_requires_a_time(self):
+        for bad in ("2026-11-30", "2026-11-30 not-a-time"):
+            completed = subprocess.run([sys.executable, str(SCRIPT), str(ROOT / "example/verified-facts/TRACKER.md"),
+                                        "--now", bad], capture_output=True, text=True, check=False)
+            self.assertEqual(completed.returncode, 2, bad)
+
     def test_non_list_checks_is_usage_error(self):
         for bad in ({}, "", False):
             code, report = self.run_check("| 1 | A | 10 | ok 2026-11-30T09:00Z | next | product | active |\n",

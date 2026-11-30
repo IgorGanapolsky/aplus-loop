@@ -991,6 +991,8 @@ def print_gates(gates):
 
 
 def iso_now(value):
+    if not re.search(r"\d[T ]\d{2}:\d{2}", str(value)):
+        raise argparse.ArgumentTypeError("must be an ISO datetime with a time, such as 2026-11-30T17:00:00Z")
     try:
         return parse_timestamp(value)
     except ValueError as error:
