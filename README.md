@@ -50,6 +50,8 @@ PASS: strict summary and strict diff both rejected the supplied cap violation
 Scope: this local CLI behavior only; no external evidence or business outcome was checked.
 ```
 
+After this passes, continue with the [first-cycle guide](https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md) and use it on one task of your own; this supplied reproduction is practice, not your own cycle.
+
 This reproduces a **real bug fixed in this repo**: strict comparisons once
 accepted an input that strict summaries rejected. Both now reject the
 intentionally invalid fixture. The reproduction script exits `0` when it
