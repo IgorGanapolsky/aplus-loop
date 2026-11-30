@@ -236,4 +236,8 @@ python3 -m unittest discover -s tests -v
 
 **A+ is the ambition. The evidence is the product.**
 
+## Pair it with ThumbGate
+
+A+ Loop checks the claimed outcome after the work. [ThumbGate](https://thumbgate.ai/?utm_source=github&utm_medium=readme&utm_campaign=aplus-loop) checks an agent's commands before they run: a thumbs-down becomes a rule that blocks the same mistake next time.
+
 MIT licensed. Created by [Igor Ganapolsky](https://github.com/IgorGanapolsky).
