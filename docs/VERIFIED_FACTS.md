@@ -13,7 +13,9 @@ python3 scripts/battery.py TRACKER.md --strict \
 
 Each active row is dated by the newest date or datetime in its Evidence cell
 (`2026-11-30`, `2026-11-30T17:28Z`, `2026-11-30 12:30-05:00`). A bare date
-counts as the end of that UTC day. The row fails when:
+counts as the end of that UTC day. With `--facts`, a row that cites `fact:NAME`
+is also dated by those facts' `observed_at`, so a scheduled collector keeps
+machine-backed rows fresh without hand re-dating. The row fails when:
 
 - `stale_evidence`: the newest date is more than `H` hours before the check time;
 - `undated_evidence`: the evidence has no date, so its age is unknown;

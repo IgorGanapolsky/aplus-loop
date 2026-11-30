@@ -405,13 +405,23 @@ def _age_hours(moment, now):
     return round((now - moment).total_seconds() / 3600.0, 1)
 
 
-def check_freshness(rows, max_age_hours, now):
-    """Fail active rows whose newest evidence date is missing, in the future, or older than the limit."""
+def check_freshness(rows, max_age_hours, now, facts=None):
+    """Fail active rows whose newest evidence date is missing, in the future, or older than the limit.
+
+    A row that cites ``fact:NAME`` is as fresh as the newest observation of those facts,
+    so machine-refreshed rows never need hand re-dating.
+    """
     failures, results = [], []
     for row in rows:
         if row["status"] != "active":
             continue
-        observed = latest_timestamp(row["evidence"])
+        candidates = [latest_timestamp(row["evidence"])]
+        for name in FACT_REF.findall(row["evidence"]):
+            fact = (facts or {}).get(name)
+            if fact and fact.get("observed_at"):
+                candidates.append(parse_timestamp(str(fact["observed_at"])))
+        candidates = [value for value in candidates if value is not None]
+        observed = max(candidates) if candidates else None
         entry = {"row_id": row["id"], "item": row["item"], "observed_at": _iso(observed),
                  "age_hours": _age_hours(observed, now) if observed else None}
         if observed is None:
@@ -609,12 +619,14 @@ def main(argv=None):
         verification_failures = []
         if args.max_age_hours is not None or args.facts is not None:
             rows, _ = parse_tracker(text)
+            facts_doc = load_facts(args.facts) if args.facts is not None else None
             if args.max_age_hours is not None:
-                freshness, stale = check_freshness(rows, args.max_age_hours, now)
+                freshness, stale = check_freshness(rows, args.max_age_hours, now,
+                                                   facts_doc["facts"] if facts_doc else None)
                 report["freshness"] = {"max_age_hours": args.max_age_hours, "checked_at": _iso(now), "rows": freshness}
                 verification_failures += stale
             if args.facts is not None:
-                report["verification"] = verify_facts(rows, load_facts(args.facts), now, args.max_age_hours)
+                report["verification"] = verify_facts(rows, facts_doc, now, args.max_age_hours)
                 verification_failures += report["verification"]["failures"]
             report["verification_failures"] = verification_failures
     except (OSError, UnicodeError, ValueError) as error:

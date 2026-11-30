@@ -108,6 +108,15 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(code, 0, report)
         self.assertEqual([ref["fact"] for ref in report["verification"]["row_facts"]], ["a", "b"])
 
+    def test_fact_citation_refreshes_row_age(self):
+        row = "| 1 | A | 10 | fact:goal_value; ledger last_updated 2026-10-26 | next | product | active |\n"
+        code, report = self.run_check(row, ["--max-age-hours", "24"], facts())
+        self.assertNotIn("stale_evidence", self.codes(report))
+        self.assertEqual(report["freshness"]["rows"][0]["status"], "fresh")
+        self.assertEqual(report["freshness"]["rows"][0]["observed_at"][:16], "2026-11-30T16:00")
+        _, report = self.run_check(row, ["--max-age-hours", "24"])
+        self.assertIn("stale_evidence", self.codes(report))
+
     def test_stale_facts_fail_with_age_limit(self):
         code, report = self.run_check("| 1 | A | 10 | fact:a 2026-11-30T17:00Z | next | product | active |\n",
                                       ["--max-age-hours", "24"], facts(generated_at="2026-11-28T00:00:00Z"))
