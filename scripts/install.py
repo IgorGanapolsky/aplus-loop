@@ -23,6 +23,7 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("docs/CHECK_RECEIPTS.md", "tools/aplus-loop/CHECK_RECEIPTS.md"),
           ("docs/OUTCOME_READERS.md", "tools/aplus-loop/OUTCOME_READERS.md"),
           ("docs/CLAIM_GATE.md", "tools/aplus-loop/CLAIM_GATE.md"),
+          ("docs/GATES.md", "tools/aplus-loop/GATES.md"),
           ("docs/INSTALLED.md", "tools/aplus-loop/GETTING_STARTED.md"),
           ("example/DEMO.md", "tools/aplus-loop/DEMO.md"),
           ("LICENSE", "tools/aplus-loop/LICENSE")]
