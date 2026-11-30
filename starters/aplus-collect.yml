@@ -1,0 +1,65 @@
+name: A+ Loop evidence collection
+
+# Fetches real numbers on a schedule, where agents cannot write, and commits
+# the evidence log as the GitHub Actions bot. Copy this file to
+# .github/workflows/aplus-collect.yml in a project that has the installed
+# tools/aplus-loop/collect.py. Add only the secrets for sources you use;
+# a step whose secret is missing is skipped. Keep the repository private if
+# the numbers are private.
+on:
+  schedule:
+    - cron: "17 11 * * *"  # daily, 11:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aplus-collect
+  cancel-in-progress: false
+
+env:
+  LOG: .aplus/evidence/metrics.jsonl
+  COLLECT: python tools/aplus-loop/collect.py --log .aplus/evidence/metrics.jsonl
+  STRIPE_API_KEY: ${{ secrets.STRIPE_API_KEY }}
+  CLARITY_API_TOKEN: ${{ secrets.CLARITY_API_TOKEN }}
+  ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+  ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+  ASC_VENDOR_NUMBER: ${{ secrets.ASC_VENDOR_NUMBER }}
+  ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+  IMAP_HOST: ${{ secrets.IMAP_HOST }}
+  IMAP_USER: ${{ secrets.IMAP_USER }}
+  IMAP_PASSWORD: ${{ secrets.IMAP_PASSWORD }}
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Stripe revenue, last 7 days
+        if: ${{ env.STRIPE_API_KEY != '' }}
+        run: $COLLECT stripe --days 7
+      - name: Clarity traffic, last day
+        if: ${{ env.CLARITY_API_TOKEN != '' }}
+        run: $COLLECT clarity --days 1
+      - name: App Store downloads and proceeds, last 7 days
+        if: ${{ env.ASC_PRIVATE_KEY != '' }}
+        run: |
+          printf '%s\n' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/asc.p8"
+          ASC_PRIVATE_KEY_PATH="$RUNNER_TEMP/asc.p8" $COLLECT appstore --days 7
+          rm -f "$RUNNER_TEMP/asc.p8"
+      - name: Inbox reply speed, last 7 days
+        if: ${{ env.IMAP_PASSWORD != '' }}
+        run: $COLLECT imap --days 7
+      - name: Commit the evidence log
+        run: |
+          test -f "$LOG" || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add -f "$LOG"
+          git diff --cached --quiet && exit 0
+          git commit -m "evidence: scheduled collection"
+          git push
