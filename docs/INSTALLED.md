@@ -2,7 +2,8 @@
 
 This guide is installed as `tools/aplus-loop/GETTING_STARTED.md`. Run the
 commands below from your project root; the original A+ Loop clone is not needed.
-Python 3.8+ is required. The validator makes no network requests or model calls.
+Python 3.8+ is required. The validator makes no network requests or model calls; `--run-checks` and
+`collect.py` are separate opt-ins that run commands or contact services.
 The optional check recorder executes the command you explicitly supply.
 
 ## 1. Check the installation
