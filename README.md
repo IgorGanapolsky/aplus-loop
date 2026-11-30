@@ -154,6 +154,8 @@ primary source and label it verified, reported, or expected
 ([prompt](prompts/verify-claim.md)). That step is what catches stale or wrong
 data. The checker is secondary: `--strict` mostly confirms fields are filled and
 well formed, and it does not check that the evidence is true.
+A+ Loop is a scorecard and a discipline for recording evidence, not a growth
+tool: it does not bring users, revenue, or sales.
 
 ## What a passing check means
 
