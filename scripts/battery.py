@@ -358,6 +358,34 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
             "revenue_stage": revenue_stage, "warnings": warnings, "limitations": LIMITATIONS}
 
 
+STAGE_ORDER = ("zero", "first-dollar", "recurring", "target")
+
+
+def revenue_receipt_check(path, claimed):
+    """Compare a claimed revenue stage with a saved Stripe reading from outcome_reader.py."""
+    try:
+        receipt = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as error:
+        raise ValueError("revenue receipt {}: {}".format(path, error))
+    except json.JSONDecodeError:
+        raise ValueError("revenue receipt {} is not JSON".format(path))
+    if not isinstance(receipt, dict) or receipt.get("kind") != "outcome-reading" or receipt.get("source") != "stripe" \
+            or receipt.get("state") != "completed" or receipt.get("stage_supported") not in STAGE_ORDER:
+        raise ValueError("revenue receipt {} is not a completed Stripe reading from outcome_reader.py".format(path))
+    supported = receipt["stage_supported"]
+    effective = claimed if claimed is not None else supported
+    contradicted = STAGE_ORDER.index(effective) > STAGE_ORDER.index(supported)
+    metrics = receipt.get("metrics") or {}
+    return {"receipt": str(path), "fetched_at": receipt.get("fetched_at"), "window": receipt.get("window"),
+            "claimed_stage": claimed, "supported_stage": supported, "effective_stage": effective,
+            "charges_succeeded_not_fully_refunded": metrics.get("charges_succeeded_not_fully_refunded"),
+            "contradicted": contradicted,
+            "message": ("claimed stage {!r} is not supported: the receipt shows {} succeeded, not fully refunded "
+                        "charges, which supports {!r} at most".format(
+                            effective, metrics.get("charges_succeeded_not_fully_refunded"), supported)
+                        if contradicted else "stage {!r} is consistent with the receipt".format(effective))}
+
+
 def score_threshold(value):
     try:
         result = int(value)
@@ -384,6 +412,7 @@ def main(argv=None):
     parser.add_argument("--ceiling", type=score_threshold, default=19, metavar="N", help="low-score summary threshold, independent of revenue caps (default: 19)")
     parser.add_argument("--top", type=positive_integer, default=5, metavar="N", help="number of lowest-scored active candidates (default: 5)")
     parser.add_argument("--revenue-stage", choices=tuple(REVENUE_CAPS), help="apply category-specific rubric caps using the supplied revenue stage")
+    parser.add_argument("--revenue-receipt", type=Path, metavar="FILE", help="Stripe reading saved by outcome_reader.py; derives the stage when --revenue-stage is omitted and exits 1 when a claimed stage outruns it")
     parser.add_argument("--strict", action="store_true", help="return exit 1 if active items have validation warnings")
     parser.add_argument("--diff", action="store_true", help="compare the last two snapshots instead of summarizing the latest")
     parser.add_argument("--check-cycle", action="store_true", help="check whether the tracker records a complete cycle (outcome, baseline, one change, acceptance check, outcome log with verdict); exit 1 when incomplete")
@@ -392,10 +421,12 @@ def main(argv=None):
     try:
         text = args.tracker.read_text(encoding="utf-8-sig")
         result = check_cycle(text) if args.check_cycle else None
+        revenue = revenue_receipt_check(args.revenue_receipt, args.revenue_stage) if args.revenue_receipt else None
+        stage = revenue["effective_stage"] if revenue else args.revenue_stage
         try:
-            report = summarize(text, args.ceiling, args.top, args.revenue_stage)
+            report = summarize(text, args.ceiling, args.top, stage)
         except ValueError:
-            if result is None or args.strict or args.revenue_stage is not None or args.diff:
+            if result is None or args.strict or stage is not None or args.diff:
                 raise
             # A missing/invalid baseline remains an incomplete standalone cycle.
             report = {"warnings": [], "revenue_stage": None, "limitations": []}
@@ -417,12 +448,19 @@ def main(argv=None):
         return 2
 
     incomplete = result is not None and not result["record_complete"]
-    code = 1 if incomplete or (args.strict and report["warnings"]) else 0
-    status = "incomplete" if incomplete else ("warnings" if report["warnings"] else ("complete" if result else "ok"))
+    contradicted = bool(revenue and revenue["contradicted"])
+    code = 1 if incomplete or contradicted or (args.strict and report["warnings"]) else 0
+    status = "incomplete" if incomplete else ("contradicted" if contradicted else (
+        "warnings" if report["warnings"] else ("complete" if result else "ok")))
     report.update(source=str(args.tracker), status=status, exit_code=code)
+    if revenue:
+        report["revenue_receipt"] = revenue
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return code
+    if revenue:
+        print("revenue:      {} (receipt {}, fetched {})".format(
+            revenue["message"], revenue["receipt"], revenue["fetched_at"]))
     if result is not None:
         print("record complete:      {}".format("yes" if result["record_complete"] else "no"))
         print("check performed:      {} (as recorded; evidence verification not performed)".format(

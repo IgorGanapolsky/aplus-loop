@@ -20,6 +20,8 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Demo validates strict
         run: python scripts/battery.py example/DEMO.md --strict
+      - name: Starters validate strict
+        run: for f in starters/*.md; do python scripts/battery.py "$f" --strict; done
       - name: Synthetic-cycle example validates and diffs
         run: |
           python scripts/battery.py example/synthetic-cycle/TRACKER.md --strict --revenue-stage zero

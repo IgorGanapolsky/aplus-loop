@@ -118,6 +118,32 @@ project, use `tools/aplus-loop/capture_check.py` and the bundled
 it never runs commands from a tracker or retries a failed check. Receipts stay
 local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
+### Read the outcome instead of typing it
+
+`outcome_reader.py` fetches the number from its source of record and saves a
+receipt: Stripe checkouts, paid sessions and succeeded charges for a window,
+or numbers picked out of any HTTPS JSON endpoint (traffic, signups). Pass a
+Stripe receipt to the checker and it sets the revenue stage for you; a typed
+stage that the receipt does not support is reported as contradicted (exit 1).
+
+```sh
+export STRIPE_API_KEY=rk_live_...   # restricted, read-only key
+python3 scripts/outcome_reader.py stripe --days 7 --output .aplus/evidence/stripe-week.json
+python3 scripts/battery.py TRACKER.md --strict --revenue-receipt .aplus/evidence/stripe-week.json
+```
+
+[Sources, fields, and limits](docs/OUTCOME_READERS.md). For outreach, start from
+the [outreach starter](starters/outreach.md): one row per funnel stage, from
+named buyer to paid order, each counted from its own record.
+
+### Hold back "done" until there is a receipt
+
+`claim_gate.py` is an optional Claude Code Stop hook. When the agent's final
+message claims done, fixed, deployed, live, merged or passing, the message must
+cite a passing, recent receipt under `.aplus/evidence/` or label the claim
+REPORTED, EXPECTED or UNKNOWN; otherwise the agent is sent back once to run the
+check or relabel. [Settings snippet and limits](docs/CLAIM_GATE.md).
+
 ### Validate tracker changes in GitHub Actions
 
 After installing the tools, copy the [CI starter](starters/aplus-check.yml) to
@@ -209,7 +235,7 @@ installer above, or use the standalone prompts with your existing tools:
 - **Start your own:** [tracker template](TRACKER.template.md),
   [first-cycle walkthrough](docs/FIRST_RUN.md), and starter sets for
   [product](starters/product.md), [distribution](starters/distribution.md),
-  or [operations](starters/operations.md).
+  [outreach](starters/outreach.md), or [operations](starters/operations.md).
 
 ## Help test the idea
 

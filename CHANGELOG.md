@@ -7,7 +7,18 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
-No unreleased changes recorded.
+- `outcome_reader.py` reads an outcome from its source of record and saves a
+  write-once receipt: Stripe Checkout Sessions and charges for a window
+  (funnel counts, net amount, supported revenue stage), or named numbers from
+  any HTTPS JSON endpoint. Keys and secret-looking query values are never stored.
+- `battery.py --revenue-receipt FILE` derives the revenue stage from a Stripe
+  reading, and exits 1 with status `contradicted` when `--revenue-stage`
+  claims more than the reading supports.
+- `claim_gate.py`, an optional Claude Code Stop hook, sends the agent back once
+  when its final message claims a result without citing a passing, recent
+  receipt or labeling the claim REPORTED, EXPECTED or UNKNOWN.
+- New outreach starter: one row per funnel stage from named buyer to paid order.
+- The installer adds the reader, the gate, their guides and the outreach starter.
 
 ## v0.3.0 — 2026-11-30
 
