@@ -8,6 +8,7 @@ Check commands and json:/git: freshness run only with --run-checks.
 """
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -28,6 +29,44 @@ LIMITATIONS = [
     "Scores are supplied judgments; one score point is not a measured 1% improvement.",
     "Revenue caps require --revenue-stage and explicit row categories; they are not inferred from item names.",
 ]
+EVIDENCE_LIMITATION = ("Fetched values are checked against the collector log's hashes. That proves the tracker matches "
+                       "the log, not who wrote the log; run collect.py where agents cannot write (for example CI "
+                       "with secrets) for independent evidence.")
+TOKEN = re.compile(r"auto:([A-Za-z0-9_.\-]+)=([^\s@|]+)@([0-9a-f]{12})(?![0-9a-f])")
+
+
+def _evidence_value(value):
+    """Same spelling as collect.format_value."""
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else "{:.2f}".format(value)
+
+
+def _evidence_id(record):
+    body = {key: value for key, value in record.items() if key != "id"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_evidence_log(path):
+    """Read collect.py's JSONL log; refuse any record whose id no longer matches its contents."""
+    records = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            raise ValueError("evidence log line {}: not JSON".format(number))
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or record["id"] != _evidence_id(record):
+            raise ValueError("evidence log line {}: record id does not match its contents; "
+                             "it was edited after collection".format(number))
+        try:
+            record["_fetched"] = datetime.strptime(record["fetched_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=timezone.utc)
+            _evidence_value(record["value"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("evidence log line {}: missing fetched_at or numeric value".format(number))
+        records[record["id"][:12]] = record
+    return records
 GATE_LIMITATION = ("A passing gate shows the named command exited 0 or the named source was within its age limit "
                    "at run time; it does not show the command tests the right thing.")
 
@@ -616,7 +655,33 @@ def run_gates(rows, root, now, timeout, agents_path):
     return results
 
 
-def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
+def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days, allow_relayed, now, warn):
+    """Return True when the row cites at least one fresh, matching, fetched value."""
+    tokens = TOKEN.findall(row["evidence"])
+    required = require_fetched and (fetched_categories is None or row["category"] in fetched_categories)
+    fetched = False
+    for metric, value, short in tokens:
+        record = evidence.get(short)
+        label = "auto:{}={}@{}".format(metric, value, short)
+        if record is None:
+            warn(row, "evidence_not_in_log", "{} is not in the evidence log".format(label))
+        elif record.get("metric") != metric or _evidence_value(record["value"]) != value:
+            warn(row, "evidence_mismatch", "{} does not match the log ({}={})".format(
+                label, record.get("metric"), _evidence_value(record["value"])))
+        elif now - record["_fetched"] > timedelta(days=max_age_days):
+            warn(row, "stale_evidence", "{} was fetched {} days ago; the limit is {}".format(
+                label, (now - record["_fetched"]).days, max_age_days))
+        elif required and record.get("kind") != "api" and not allow_relayed:
+            warn(row, "relayed_evidence", "{} was relayed by an agent, not fetched from the source".format(label))
+        else:
+            fetched = True
+    if required and not tokens:
+        warn(row, "hand_typed_evidence", "evidence has no fetched value; run collect.py and cite its auto: token")
+    return fetched
+
+
+def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None, evidence=None, require_fetched=False,
+              fetched_categories=None, max_age_days=7, allow_relayed=False, now=None):
     rows, snapshot = parse_tracker(text)
     today = today or date.today()
     active = [row for row in rows if row["status"] == "active"]
@@ -626,7 +691,12 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
     def warn(row, code, message):
         warnings.append({"row_id": row["id"], "line": row["line"], "code": code, "message": message})
 
+    now = now or datetime.now(timezone.utc)
+    fetched_rows = 0
     for row in active:
+        if evidence is not None:
+            fetched_rows += check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days,
+                                           allow_relayed, now, warn)
         if row["grade"] is None:
             warn(row, "missing_grade", "active item is ungraded; it is excluded from the average")
         if is_placeholder(row["evidence"]):
@@ -663,9 +733,13 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
         "status_counts": {status: sum(row["status"] == status for row in rows) for status in STATUSES},
         "gates_declared": sum(len(gate_specs(row)) for row in active),
     }
+    if evidence is not None:
+        summary["fetched_evidence_rows"] = fetched_rows
+        summary["evidence_log_records"] = len(evidence)
     return {"selected_snapshot": snapshot, "rows": rows, "summary": summary,
             "candidates": sorted(graded, key=lambda row: (row["grade"], row["id"]))[:top],
-            "revenue_stage": revenue_stage, "warnings": warnings, "limitations": LIMITATIONS}
+            "revenue_stage": revenue_stage, "warnings": warnings,
+            "limitations": LIMITATIONS + ([EVIDENCE_LIMITATION] if evidence is not None else [])}
 
 
 TIMESTAMP = re.compile(
@@ -932,6 +1006,11 @@ def main(argv=None):
     parser.add_argument("--strict", action="store_true", help="return exit 1 if active items have validation warnings")
     parser.add_argument("--diff", action="store_true", help="compare the last two snapshots instead of summarizing the latest")
     parser.add_argument("--check-cycle", action="store_true", help="check whether the tracker records a complete cycle (outcome, baseline, one change, acceptance check, outcome log with verdict); exit 1 when incomplete")
+    parser.add_argument("--evidence-log", type=Path, metavar="PATH", help="collect.py JSONL log; check every auto: token in evidence cells against it")
+    parser.add_argument("--require-fetched", action="store_true", help="warn on active rows whose evidence cites no fetched auto: value (needs --evidence-log)")
+    parser.add_argument("--fetched-categories", metavar="LIST", help="comma-separated categories that need fetched evidence (default: all)")
+    parser.add_argument("--max-age-days", type=positive_integer, default=7, metavar="N", help="fetched values older than N days are stale (default: 7)")
+    parser.add_argument("--allow-relayed", action="store_true", help="accept values an agent relayed with collect.py relay as fetched")
     parser.add_argument("--today", type=date_argument, metavar="YYYY-MM-DD", help="date used for freshness checks (default: today's local date); makes a check repeatable")
     parser.add_argument("--run-checks", action="store_true", help="execute each active row's Check command and evaluate its json:/git: Freshness limit; exit 1 if any gate fails. Commands run with your permissions, without a shell")
     parser.add_argument("--root", type=Path, default=Path("."), metavar="DIR", help="project root for gate commands and paths (default: current directory)")
@@ -943,13 +1022,23 @@ def main(argv=None):
     parser.add_argument("--facts", type=Path, metavar="FILE", help="JSON facts collected by a script from the system of record; fail contradicted checks, unknown values and rows citing missing fact:NAME")
     args = parser.parse_args(argv)
     now = args.now or datetime.now(timezone.utc)
+    if args.require_fetched and args.evidence_log is None:
+        parser.error("--require-fetched needs --evidence-log")
+    categories = None
+    if args.fetched_categories:
+        categories = {name.strip().lower() for name in args.fetched_categories.split(",") if name.strip()}
+        unknown = categories - set(CATEGORIES)
+        if unknown:
+            parser.error("--fetched-categories: unknown {}".format(", ".join(sorted(unknown))))
     try:
         text = args.tracker.read_text(encoding="utf-8-sig")
+        evidence = load_evidence_log(args.evidence_log) if args.evidence_log else None
         result = check_cycle(text) if args.check_cycle else None
         try:
-            report = summarize(text, args.ceiling, args.top, args.revenue_stage, args.today)
+            report = summarize(text, args.ceiling, args.top, args.revenue_stage, args.today, evidence,
+                               args.require_fetched, categories, args.max_age_days, args.allow_relayed)
         except ValueError:
-            if result is None or args.strict or args.revenue_stage is not None or args.diff:
+            if result is None or args.strict or args.revenue_stage is not None or args.diff or evidence is not None:
                 raise
             # A missing/invalid baseline remains an incomplete standalone cycle.
             report = {"warnings": [], "revenue_stage": None, "limitations": []}
@@ -1065,6 +1154,9 @@ def main(argv=None):
     average = summary["active_average"]
     print("average:      {}".format("{:.1f}/100".format(average) if average is not None else "unavailable (no graded active items)"))
     print("low scores:   {} active at or below {}".format(summary["low_scored_active_rows"], args.ceiling))
+    if "fetched_evidence_rows" in summary:
+        print("fetched:      {} of {} active rows cite a fresh fetched value ({} log records)".format(
+            summary["fetched_evidence_rows"], summary["active_rows"], summary["evidence_log_records"]))
     print("status counts: " + ", ".join("{}={}".format(status, count) for status, count in summary["status_counts"].items()))
     if summary["gates_declared"] and gates is None:
         print("gates:        {} declared, not run (pass --run-checks to execute them)".format(summary["gates_declared"]))
@@ -1108,4 +1200,3 @@ def print_verification(report):
 
 if __name__ == "__main__":
     sys.exit(main())
-

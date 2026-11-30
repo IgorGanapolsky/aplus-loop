@@ -119,6 +119,18 @@ project, use `tools/aplus-loop/capture_check.py` and the bundled
 it never runs commands from a tracker or retries a failed check. Receipts stay
 local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
+### Pull evidence from real sources
+
+`collect.py` fetches numbers itself (Stripe revenue, Microsoft Clarity traffic,
+App Store Connect downloads, inbox reply speed over IMAP, or any JSON API) into
+an append-only log, and prints a token such as
+`auto:stripe.net_revenue_usd=24.99@3f2a9c1b7d4e` for the evidence cell. Then
+`battery.py --evidence-log .aplus/evidence/metrics.jsonl --require-fetched --strict`
+flags rows whose numbers were typed by hand, do not match the log, or are more
+than a week old. Credentials come from environment variables. Run it from the
+[scheduled CI starter](starters/aplus-collect.yml) so agents cannot write the log.
+[Collectors, warnings, and limits](docs/EVIDENCE.md).
+
 ### Make rows prove themselves: gates
 
 A filled-in Evidence cell is still only a claim. Add optional `Check` and
