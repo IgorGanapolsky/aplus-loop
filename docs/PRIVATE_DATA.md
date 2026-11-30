@@ -12,7 +12,7 @@ Any command execution requires an explicit allowlist, a timeout, and explicit op
 
 ## Current tracker support
 
-The repository tracker uses the columns `#`, `Item`, `Grade`, `Evidence`, `Next move`, `Category`, and `Status` (see [`TRACKER.template.md`](../TRACKER.template.md)). The existing `scripts/battery.py` checker validates that Markdown tracker format; it does not recognize `source` or `max_age` fields or validate arbitrary snapshot files. The policy rows below are illustrative metadata for a separate local validator, not supported A+ Loop tracker syntax or an existing feature. Do not expect the repository checker to enforce snapshot freshness.
+The repository tracker uses the columns `#`, `Item`, `Grade`, `Evidence`, `Next move`, `Category`, and `Status` (see [`TRACKER.template.md`](../TRACKER.template.md)). The existing `scripts/battery.py` checker validates that Markdown tracker format; it does not recognize `source` or `max_age` fields or validate arbitrary snapshot files. The policy rows below are illustrative metadata for a separate local validator, not tracker syntax currently supported by this project or an existing feature. Do not expect the repository checker to enforce snapshot freshness.
 
 ## Fictional example
 
@@ -36,9 +36,9 @@ Fictional positions snapshot:
 
 The fictional daily figure is computed as `(2 × 10) + (3 × 5) = 35` fictional units.
 
-Illustrative policy records below use `source` and `max_age_seconds`; they are not A+ Loop tracker rows. A separate validator checks them at the stated fictional evaluation time:
+Illustrative policy records below use `source` and `max_age_seconds`; they are not tracker rows supported by this project. A separate validator checks them at the stated fictional evaluation time:
 
 | Example | Source | Max age | Snapshot timestamp | Result |
-| --- | --- | ---: | --- | --- |
+| -- | -- | --: | -- | -- |
 | Fresh | `snapshots/fictional_daily.json` | 900 fictional seconds | `2026-01-12T12:00:00Z`; evaluated at `2026-01-12T12:05:00Z` (300 fictional seconds old) | Pass: within age limit and declared shape |
 | Stale | `snapshots/fictional_daily.json` | 900 fictional seconds | `2026-01-12T11:00:00Z`; evaluated at `2026-01-12T12:05:00Z` (3,900 fictional seconds old) | Fail: older than age limit |
