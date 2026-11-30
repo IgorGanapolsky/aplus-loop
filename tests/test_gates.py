@@ -126,9 +126,17 @@ class GateTests(unittest.TestCase):
         self.assertIn("escapes the project root", report["gates"][0]["detail"])
 
     def test_malformed_freshness_is_usage_error(self):
-        for spec in ("data.json <= 7d", "json:data.json <= 7d", "json:data.json#a <= 7 days", "json:data.json#a <= 0d"):
+        for spec in ("json:data.json <= 7d", "json:data.json#a <= 7 days", "json:data.json#a <= 0d", "git:x.json"):
             result = self.run_battery([row(1, fresh=spec)])
             self.assertEqual(result.returncode, 2, spec)
+
+    def test_declared_as_of_format_still_works_beside_gates(self):
+        result = self.run_battery([row(1, fresh="source=lot catalog; as-of=2026-11-03; max-age-days=7")],
+                                  "--strict", "--today", "2026-11-30", "--json")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual([w["code"] for w in json.loads(result.stdout)["warnings"]], ["stale_data"])
+        result = self.run_battery([row(1, fresh="data.json <= 7d")], "--strict")
+        self.assertEqual(result.returncode, 1, "a non-gate cell falls back to the declared format and warns")
 
     def test_git_freshness_and_shallow_refusal(self):
         def git(*args, cwd=self.root, env_date=None):

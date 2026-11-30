@@ -42,6 +42,12 @@ reports the exit code and the last 2,000 characters of output.
 A timestamp more than an hour in the future also fails. Use `--now ISO` to
 evaluate at a fixed time, for reproducible examples and tests.
 
+The same column also accepts the declared form
+`source=...; as-of=YYYY-MM-DD; max-age-days=N`, checked offline under
+`--strict` (see `example/freshness/`). Prefer `json:`/`git:` where the data
+records its own refresh time: a declared `as-of` date is only as true as the
+person who typed it.
+
 ## agents: rules from your AGENTS.md
 
 Do not copy your agent rules into the tracker. Point at them:

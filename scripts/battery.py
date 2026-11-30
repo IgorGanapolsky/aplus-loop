@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Validate and summarize the latest A+ Loop Markdown snapshot. Python 3.8+, stdlib only.
 
-Optional Check and Freshness columns declare gates. They are parsed on every
-run but only executed with --run-checks, which runs each active row's command
-(no shell) and compares each declared data source against its maximum age.
+Optional Check and Freshness columns declare gates. A Freshness cell either
+declares a date (source=...; as-of=...; max-age-days=N, checked offline under
+--strict) or names a source to read (json:PATH#key <= 7d, git:PATH <= 36h).
+Check commands and json:/git: freshness run only with --run-checks.
 """
 
 import argparse
-from datetime import datetime, timezone
+import datetime
 import json
 import re
 import shlex
@@ -148,10 +149,10 @@ def parse_rows(selected, index, total):
         row["category"] = None if category in UNKNOWN else category
         if row["category"] is not None and row["category"] not in CATEGORIES:
             raise ValueError("line {}: category must be one of {}".format(number, ", ".join(CATEGORIES)))
+        row["freshness"] = row.get("freshness", "")
         row["evidence"] = row.get("evidence", "")
         row["next_action"] = row.get("next_action", "")
         row["check"] = row.get("check", "")
-        row["freshness"] = row.get("freshness", "")
         row["line"] = number
         if row["status"] == "active":
             gate_specs(row)  # Reject malformed gate syntax before anything runs.
@@ -337,6 +338,34 @@ def is_placeholder(value):
             or bool(re.fullmatch(r"<[^>]+>|\[[^]]+\]", normalized)))
 
 
+def parse_freshness(value):
+    """Parse an optional 'source=...; as-of=YYYY-MM-DD; max-age-days=N' cell.
+
+    Returns (None, None) when the cell is empty (no gate), (gate, None) when
+    valid, or (None, message) when malformed. Offline: no network, no clock reads.
+    """
+    if value.strip().lower() in UNKNOWN:
+        return None, None
+    fields = {}
+    for part in value.split(";"):
+        key, equals, text = part.partition("=")
+        if not equals:
+            return None, "freshness cell must use 'source=...; as-of=YYYY-MM-DD; max-age-days=N'"
+        fields[key.strip().lower()] = text.strip()
+    unknown = sorted(set(fields) - {"source", "as-of", "max-age-days"})
+    if unknown:
+        return None, "unknown freshness field: " + ", ".join(unknown)
+    if not fields.get("source"):
+        return None, "freshness needs a source"
+    try:
+        as_of = datetime.date.fromisoformat(fields.get("as-of", ""))
+    except ValueError:
+        return None, "freshness as-of must be an ISO date (YYYY-MM-DD)"
+    if not re.fullmatch(r"\d+", fields.get("max-age-days", "")) or int(fields["max-age-days"]) < 1:
+        return None, "freshness max-age-days must be a positive integer"
+    return {"source": fields["source"], "as_of": as_of, "max_age_days": int(fields["max-age-days"])}, None
+
+
 # ---------------------------------------------------------------------------
 # Gates: executable evidence (Check column) and freshness (Freshness column).
 # Specs are always parsed and validated; nothing executes without --run-checks.
@@ -376,12 +405,17 @@ def gate_specs(row):
                 raise ValueError("line {}: check command is empty".format(row["line"]))
             gates.append({"kind": "check", "spec": command})
     fresh = row.get("freshness", "").strip()
-    if fresh and not is_placeholder(fresh):
-        gates.append(dict(parse_freshness(_unquote(fresh), row["line"]), kind="freshness", spec=_unquote(fresh)))
+    if is_freshness_gate(fresh):
+        gates.append(dict(parse_freshness_gate(_unquote(fresh), row["line"]), kind="freshness", spec=_unquote(fresh)))
     return gates
 
 
-def parse_freshness(spec, line):
+def is_freshness_gate(value):
+    """True for a json:/git: freshness cell; other cells use the declared as-of format."""
+    return bool(re.match(r"(json|git):", _unquote(value)))
+
+
+def parse_freshness_gate(spec, line):
     match = re.fullmatch(r"(json|git):(.+?)\s*<=\s*(\d+)\s*([mhdw])", spec.strip())
     if not match:
         raise ValueError("line {}: freshness must look like 'json:PATH#key.path <= 7d' or 'git:PATH <= 36h' "
@@ -410,11 +444,11 @@ def parse_timestamp(value):
     text = re.sub(r"(\.\d{6})\d+", r"\1", text)  # Python 3.8 accepts at most microseconds.
     text = re.sub(r"\.(\d{1,5})(?=[+-]|$)", lambda m: "." + m.group(1).ljust(6, "0"), text)
     try:
-        parsed = datetime.fromisoformat(text)
+        parsed = datetime.datetime.fromisoformat(text)
     except ValueError:
         raise ValueError("not an ISO 8601 timestamp: {!r}".format(value))
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
     return parsed
 
 
@@ -581,8 +615,9 @@ def run_gates(rows, root, now, timeout, agents_path):
     return results
 
 
-def summarize(text, ceiling=19, top=5, revenue_stage=None):
+def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
     rows, snapshot = parse_tracker(text)
+    today = today or datetime.date.today()
     active = [row for row in rows if row["status"] == "active"]
     graded = [row for row in active if row["grade"] is not None]
     warnings = []
@@ -597,6 +632,16 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
             warn(row, "missing_evidence", "active item needs evidence; empty or placeholder text is insufficient")
         if is_placeholder(row["next_action"]):
             warn(row, "missing_next_action", "active item needs a next action")
+        gate, problem = (None, None) if is_freshness_gate(row["freshness"]) else parse_freshness(row["freshness"])
+        if problem:
+            warn(row, "bad_freshness", problem)
+        elif gate is not None:
+            age = (today - gate["as_of"]).days
+            if age < 0:
+                warn(row, "bad_freshness", "freshness as-of date {} is in the future".format(gate["as_of"]))
+            elif age > gate["max_age_days"]:
+                warn(row, "stale_data", "{} is {} days old (as of {}); the declared maximum is {} days".format(
+                    gate["source"], age, gate["as_of"], gate["max_age_days"]))
         if revenue_stage is not None:
             category = row["category"]
             if category is None:
@@ -642,6 +687,13 @@ def positive_integer(value):
     return result
 
 
+def date_argument(value):
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be an ISO date (YYYY-MM-DD)")
+
+
 def print_gates(gates):
     passed = sum(gate["passed"] for gate in gates)
     print("gates:        {} of {} passed".format(passed, len(gates)))
@@ -668,18 +720,19 @@ def main(argv=None):
     parser.add_argument("--strict", action="store_true", help="return exit 1 if active items have validation warnings")
     parser.add_argument("--diff", action="store_true", help="compare the last two snapshots instead of summarizing the latest")
     parser.add_argument("--check-cycle", action="store_true", help="check whether the tracker records a complete cycle (outcome, baseline, one change, acceptance check, outcome log with verdict); exit 1 when incomplete")
-    parser.add_argument("--run-checks", action="store_true", help="execute each active row's Check command and evaluate its Freshness limit; exit 1 if any gate fails. Commands run with your permissions, without a shell")
+    parser.add_argument("--today", type=date_argument, metavar="YYYY-MM-DD", help="date used for freshness checks (default: today's local date); makes a check repeatable")
+    parser.add_argument("--run-checks", action="store_true", help="execute each active row's Check command and evaluate its json:/git: Freshness limit; exit 1 if any gate fails. Commands run with your permissions, without a shell")
     parser.add_argument("--root", type=Path, default=Path("."), metavar="DIR", help="project root for gate commands and paths (default: current directory)")
     parser.add_argument("--agents", type=Path, metavar="PATH", help="AGENTS.md used by agents: checks (default: ROOT/AGENTS.md)")
     parser.add_argument("--check-timeout", type=positive_integer, default=300, metavar="SECONDS", help="per-command timeout for --run-checks (default: 300)")
-    parser.add_argument("--now", type=iso_now, metavar="ISO", help="evaluate freshness at this ISO 8601 time instead of the clock (for reproducible checks)")
+    parser.add_argument("--now", type=iso_now, metavar="ISO", help="evaluate json:/git: freshness at this ISO 8601 time instead of the clock (for reproducible checks)")
     parser.add_argument("--json", action="store_true", help="print a machine-readable report")
     args = parser.parse_args(argv)
     try:
         text = args.tracker.read_text(encoding="utf-8-sig")
         result = check_cycle(text) if args.check_cycle else None
         try:
-            report = summarize(text, args.ceiling, args.top, args.revenue_stage)
+            report = summarize(text, args.ceiling, args.top, args.revenue_stage, args.today)
         except ValueError:
             if result is None or args.strict or args.revenue_stage is not None or args.diff:
                 raise
@@ -694,7 +747,7 @@ def main(argv=None):
         if args.run_checks:
             if "rows" not in report:
                 raise ValueError("--run-checks needs a valid tracker table")
-            now = args.now or datetime.now(timezone.utc)
+            now = args.now or datetime.datetime.now(datetime.timezone.utc)
             agents = args.agents if args.agents is not None else args.root / "AGENTS.md"
             gates = run_gates(report["rows"], args.root, now, args.check_timeout, agents)
             report["gates"] = gates
@@ -798,6 +851,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
 
