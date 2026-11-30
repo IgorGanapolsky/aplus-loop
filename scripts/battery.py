@@ -67,6 +67,31 @@ def load_evidence_log(path):
             raise ValueError("evidence log line {}: missing fetched_at or numeric value".format(number))
         records[record["id"][:12]] = record
     return records
+STAGE_ORDER = ("zero", "first-dollar", "recurring", "target")
+
+
+def revenue_from_log(evidence, claimed):
+    """Compare a revenue stage with the newest fetched Stripe charge count in collect.py's log."""
+    readings = [r for r in (evidence or {}).values()
+                if r.get("metric") == "stripe.paid_charges" and r.get("kind") == "api"]
+    if not readings:
+        raise ValueError("--revenue-from-log: the evidence log has no fetched stripe.paid_charges record; "
+                         "run collect.py stripe first")
+    latest = max(readings, key=lambda r: r["_fetched"])
+    supported = "first-dollar" if latest["value"] > 0 else "zero"
+    effective = claimed if claimed is not None else supported
+    contradicted = STAGE_ORDER.index(effective) > STAGE_ORDER.index(supported)
+    window = latest.get("window") or {}
+    return {"record": latest["id"][:12], "fetched_at": latest["fetched_at"], "window": window,
+            "paid_charges": latest["value"], "claimed_stage": claimed, "supported_stage": supported,
+            "effective_stage": effective, "contradicted": contradicted,
+            "message": ("claimed stage {!r} is not supported: Stripe showed {} paid charges from {} to {}, "
+                        "which supports {!r} at most".format(effective, latest["value"], window.get("start"),
+                                                             window.get("end"), supported)
+                        if contradicted else "stage {!r} is consistent with Stripe ({} paid charges)".format(
+                            effective, latest["value"]))}
+
+
 GATE_LIMITATION = ("A passing gate shows the named command exited 0 or the named source was within its age limit "
                    "at run time; it does not show the command tests the right thing.")
 
@@ -1012,6 +1037,7 @@ def main(argv=None):
     parser.add_argument("--require-fetched", action="store_true", help="warn on active rows whose evidence cites no fetched auto: value (needs --evidence-log)")
     parser.add_argument("--fetched-categories", metavar="LIST", help="comma-separated categories that need fetched evidence (default: all)")
     parser.add_argument("--max-age-days", type=positive_integer, default=7, metavar="N", help="fetched values older than N days are stale (default: 7)")
+    parser.add_argument("--revenue-from-log", action="store_true", help="take the revenue stage from the newest fetched stripe.paid_charges record in --evidence-log; exit 1 when --revenue-stage claims more than it supports")
     parser.add_argument("--allow-relayed", action="store_true", help="accept values an agent relayed with collect.py relay as fetched")
     parser.add_argument("--today", type=date_argument, metavar="YYYY-MM-DD", help="date used for freshness checks (default: today's local date); makes a check repeatable")
     parser.add_argument("--run-checks", action="store_true", help="execute each active row's Check command and evaluate its json:/git: Freshness limit; exit 1 if any gate fails. Commands run with your permissions, without a shell")
@@ -1026,6 +1052,8 @@ def main(argv=None):
     now = args.now or datetime.now(timezone.utc)
     if args.require_fetched and args.evidence_log is None:
         parser.error("--require-fetched needs --evidence-log")
+    if args.revenue_from_log and not args.evidence_log:
+        parser.error("--revenue-from-log needs --evidence-log")
     categories = None
     if args.fetched_categories:
         categories = {name.strip().lower() for name in args.fetched_categories.split(",") if name.strip()}
@@ -1036,11 +1064,13 @@ def main(argv=None):
         text = args.tracker.read_text(encoding="utf-8-sig")
         evidence = load_evidence_log(args.evidence_log) if args.evidence_log else None
         result = check_cycle(text) if args.check_cycle else None
+        revenue = revenue_from_log(evidence, args.revenue_stage) if args.revenue_from_log else None
+        stage = revenue["effective_stage"] if revenue else args.revenue_stage
         try:
-            report = summarize(text, args.ceiling, args.top, args.revenue_stage, args.today, evidence,
+            report = summarize(text, args.ceiling, args.top, stage, args.today, evidence,
                                args.require_fetched, categories, args.max_age_days, args.allow_relayed)
         except ValueError:
-            if result is None or args.strict or args.revenue_stage is not None or args.diff or evidence is not None:
+            if result is None or args.strict or stage is not None or args.diff or evidence is not None:
                 raise
             # A missing/invalid baseline remains an incomplete standalone cycle.
             report = {"warnings": [], "revenue_stage": None, "limitations": []}
@@ -1086,14 +1116,21 @@ def main(argv=None):
 
     incomplete = result is not None and not result["record_complete"]
     failed_gates = [gate for gate in (gates or []) if not gate["passed"]]
-    code = 1 if incomplete or failed_gates or (args.strict and report["warnings"]) or verification_failures else 0
+    contradicted = bool(revenue and revenue["contradicted"])
+    code = 1 if incomplete or contradicted or failed_gates or (args.strict and report["warnings"]) or verification_failures else 0
     status = ("gate_failed" if failed_gates else "incomplete" if incomplete
               else "verification_failed" if verification_failures
+              else "contradicted" if contradicted
               else ("warnings" if report["warnings"] else ("complete" if result else "ok")))
     report.update(source=str(args.tracker), status=status, exit_code=code)
+    if revenue:
+        report["revenue_from_log"] = revenue
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return code
+    if revenue:
+        print("revenue:      {} (record {}, fetched {})".format(
+            revenue["message"], revenue["record"], revenue["fetched_at"]))
     if gates is not None:
         print_gates(gates)
     print_verification(report)

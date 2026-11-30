@@ -7,6 +7,21 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- `battery.py --revenue-from-log` takes the revenue stage from the newest fetched
+  `stripe.paid_charges` record in the evidence log, and exits 1 with status
+  `contradicted` when `--revenue-stage` claims more than Stripe supports.
+- `collect.py stripe` also records the Checkout funnel for the window
+  (`stripe.checkout_sessions`, `_with_email`, `_paid`). A key without Checkout
+  Sessions access still gets its revenue records.
+- `collect.py` no longer follows HTTP redirects: urllib resent the
+  Authorization header to the new location, including another host or plain HTTP.
+- `claim_gate.py`, an optional Claude Code Stop hook, sends the agent back once
+  when its final message claims a result without citing a passing, recent
+  receipt or labeling the claim REPORTED, EXPECTED or UNKNOWN.
+- New outreach starter: one row per funnel stage from named buyer to paid order.
+- The installer adds the gate, its guide and the outreach starter.
+- `test_install` no longer runs the optional `npx thumbgate` step from the
+  installed guide (network, placeholder text).
 - `--max-age-hours H` fails active rows whose newest evidence date is older
   than `H` hours, undated, or in the future. Unknown age is a failure, not a pass.
   Rows citing `fact:NAME` take the facts' observation time when `--facts` is given.

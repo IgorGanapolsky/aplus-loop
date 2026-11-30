@@ -133,6 +133,21 @@ than a week old. Credentials come from environment variables. Run it from the
 [scheduled CI starter](starters/aplus-collect.yml) so agents cannot write the log.
 [Collectors, warnings, and limits](docs/EVIDENCE.md).
 
+Add `--revenue-from-log` and the revenue stage comes from the newest fetched
+Stripe charge count instead of being typed; a `--revenue-stage` that Stripe
+does not support is reported as contradicted (exit 1). `collect.py stripe` also
+records the Checkout funnel (sessions started, with an email, paid). For
+outreach, start from the [outreach starter](starters/outreach.md): one row per
+funnel stage, from named buyer to paid order, each counted from its own record.
+
+### Hold back "done" until there is a receipt
+
+`claim_gate.py` is an optional Claude Code Stop hook. When the agent's final
+message claims done, fixed, deployed, live, merged or passing, the message must
+cite a passing, recent receipt under `.aplus/evidence/` or label the claim
+REPORTED, EXPECTED or UNKNOWN; otherwise the agent is sent back once to run the
+check or relabel. [Settings snippet and limits](docs/CLAIM_GATE.md).
+
 ### Make rows prove themselves: gates
 
 A filled-in Evidence cell is still only a claim. Add optional `Check` and
@@ -279,7 +294,7 @@ installer above, or use the standalone prompts with your existing tools:
 - **Start your own:** [tracker template](TRACKER.template.md),
   [first-cycle walkthrough](docs/FIRST_RUN.md), and starter sets for
   [product](starters/product.md), [distribution](starters/distribution.md),
-  or [operations](starters/operations.md).
+  [outreach](starters/outreach.md), or [operations](starters/operations.md).
 
 ## Help test the idea
 

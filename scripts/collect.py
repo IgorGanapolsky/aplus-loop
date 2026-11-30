@@ -113,10 +113,23 @@ def require_env(*names):
     return values
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: urllib would resend the Authorization header to the new
+    location, including another host or plain HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise CollectError("{} redirected (HTTP {}) to {}; redirects are not followed so credentials are never "
+                           "sent elsewhere. Use the final URL.".format(req.full_url.split("?")[0], code,
+                                                                       newurl.split("?")[0]))
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def http_get(url, headers, timeout=30):
     request = urllib.request.Request(url, headers=dict(headers, **{"User-Agent": "aplus-loop-collect"}))
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with OPENER.open(request, timeout=timeout) as response:
             return response.read()
     except urllib.error.HTTPError as error:
         detail = error.read()[:300].decode("utf-8", errors="replace")
@@ -180,7 +193,48 @@ def collect_stripe(days, currency="usd", end=None):
                                    (start, end), request, digest.hexdigest(), details={"charges": counts[code]}))
     records.append(make_record("stripe.paid_charges", sum(counts.values()), "charges", "stripe",
                                (start, end), request, digest.hexdigest()))
+    records.extend(stripe_checkout_funnel(base, key, start, end))
     return records
+
+
+def stripe_checkout_funnel(base, key, start, end):
+    """Checkout Sessions in the window: started, buyer entered an email, paid.
+
+    A gap between "started" and "with email" is where buyers leave before paying.
+    A restricted key without Checkout Sessions read access gets no funnel records
+    rather than a failed run; the revenue records above still stand."""
+    digest = hashlib.sha256()
+    started = with_email = paid = 0
+    after, pages = None, 0
+    while True:
+        params = [("created[gte]", str(int(start.timestamp()))), ("created[lt]", str(int(end.timestamp()))),
+                  ("limit", "100")]
+        if after:
+            params.append(("starting_after", after))
+        try:
+            raw = http_get(base + "/v1/checkout/sessions?" + urllib.parse.urlencode(params),
+                           {"Authorization": "Bearer " + key})
+        except HttpStatus as error:
+            if error.code in (401, 403) and pages == 0:
+                return []
+            raise
+        digest.update(raw)
+        pages += 1
+        sessions = parse_json(raw, "Stripe").get("data", [])
+        for session in sessions:
+            started += 1
+            if (session.get("customer_details") or {}).get("email"):
+                with_email += 1
+            if session.get("payment_status") == "paid":
+                paid += 1
+        if not parse_json(raw, "Stripe").get("has_more") or not sessions:
+            break
+        after = sessions[-1]["id"]
+    request = "GET /v1/checkout/sessions created in window ({} page(s))".format(pages)
+    return [make_record(metric, value, "sessions", "stripe", (start, end), request, digest.hexdigest())
+            for metric, value in (("stripe.checkout_sessions", started),
+                                  ("stripe.checkout_sessions_with_email", with_email),
+                                  ("stripe.checkout_sessions_paid", paid))]
 
 
 # --- Microsoft Clarity: site traffic (Data Export API, last 1-3 days, 10 calls/day) -------------

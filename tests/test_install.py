@@ -72,6 +72,23 @@ class InstallationSafetyTests(unittest.TestCase):
             self.assertIn("(tools/aplus-loop/RUBRIC.md)", (project / "TRACKER.md").read_text())
             self.assertNotIn("python3 scripts/battery.py", (project / "tools/aplus-loop/CYCLE_RECORD.md").read_text())
 
+    def test_fresh_project_gets_claim_gate_and_outreach_starter(self):
+        with tempfile.TemporaryDirectory(prefix="aplus project ") as directory:
+            project = Path(directory)
+            result = self.install(project, "--agent", "none")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            gate = subprocess.run([sys.executable, "tools/aplus-loop/claim_gate.py"], input='{"last_assistant_message": "Done."}',
+                                  cwd=project, capture_output=True, text=True, check=False)
+            self.assertEqual(gate.returncode, 0, gate.stderr)
+            self.assertIn('"block"', gate.stdout)
+            starter = subprocess.run([sys.executable, "tools/aplus-loop/battery.py", "tools/aplus-loop/OUTREACH_STARTER.md",
+                                      "--strict"], cwd=project, capture_output=True, text=True, check=False)
+            self.assertEqual(starter.returncode, 0, starter.stdout + starter.stderr)
+            text = (project / "tools/aplus-loop/OUTREACH_STARTER.md").read_text()
+            self.assertIn("tools/aplus-loop/collect.py", text)
+            self.assertNotIn("scripts/collect.py", text)
+            self.assertIn("tools/aplus-loop/claim_gate.py", (project / "tools/aplus-loop/CLAIM_GATE.md").read_text())
+
     def test_existing_tracker_and_instruction_files_are_preserved(self):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
@@ -117,6 +134,10 @@ class InstallationSafetyTests(unittest.TestCase):
                 for line in block.replace("\\\n", "").splitlines():
                     args = shlex.split(line, comments=True)
                     if not args:
+                        continue
+                    if args[0] != "python3":
+                        # Optional third-party steps (npx thumbgate ...) need the network and would
+                        # act on placeholder text; the local bundle is what this test covers.
                         continue
                     if args[0] == "python3":
                         args[0] = sys.executable

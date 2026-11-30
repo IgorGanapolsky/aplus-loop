@@ -73,6 +73,8 @@ Inspect matched-row changes and changes in the active population separately.
   collector provides; cite it as `fact:NAME`.
 - For money, use the payment provider's authoritative record and relevant
   order, amount, and status; activity counts cannot establish revenue.
+  Fetch it with `tools/aplus-loop/collect.py stripe` and run the checker with
+  `--evidence-log ... --revenue-from-log` instead of typing a stage.
 - Correct unsupported earlier claims explicitly. Append the correction and
   evidence when an update is within the requested mode.
 - Report the selected claim or gap, action if any, source, result, and remaining

@@ -52,6 +52,8 @@ class FakeApis(BaseHTTPRequestHandler):
         query = dict(urllib.parse.parse_qsl(url.query))
         FakeApis.calls.append((url.path, query, self.headers.get("Authorization")))
         if url.path == "/v1/charges":
+            if self.headers.get("Authorization") == "Bearer rk_no_checkout":
+                return self.send(200, json.dumps({"data": [], "has_more": False}).encode())
             if self.headers.get("Authorization") != "Bearer rk_test":
                 return self.send(401, b'{"error":"bad key"}')
             if "starting_after" not in query:
@@ -69,6 +71,20 @@ class FakeApis(BaseHTTPRequestHandler):
                     {"id": "ch_4", "status": "succeeded", "paid": True, "currency": "jpy", "amount": 700,
                      "amount_refunded": 0}]
             return self.send(200, json.dumps({"data": data, "has_more": False}).encode())
+        if url.path == "/v1/checkout/sessions":
+            if self.headers.get("Authorization") == "Bearer rk_no_checkout":
+                return self.send(403, b'{"error":"permission"}')
+            if "starting_after" not in query:
+                data = [{"id": "cs_1", "payment_status": "unpaid", "customer_details": None},
+                        {"id": "cs_2", "payment_status": "unpaid", "customer_details": {"email": "a@example.com"}}]
+                return self.send(200, json.dumps({"data": data, "has_more": True}).encode())
+            data = [{"id": "cs_3", "payment_status": "paid", "customer_details": {"email": "b@example.com"}}]
+            return self.send(200, json.dumps({"data": data, "has_more": False}).encode())
+        if url.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "http://127.0.0.1:{}/stats".format(self.server.server_address[1]))
+            self.end_headers()
+            return
         if url.path == "/export-data/api/v1/project-live-insights":
             body = [{"metricName": "Traffic", "information": [
                 {"totalSessionCount": "120", "totalBotSessionCount": "20", "distantUserCount": "90",
@@ -111,6 +127,26 @@ class CollectorTests(unittest.TestCase):
         for record in records.values():
             self.assertEqual(record["id"], collect.record_id(record))
             self.assertEqual(record["kind"], "api")
+
+    def test_stripe_checkout_funnel(self):
+        with self.env(STRIPE_API_KEY="rk_test", APLUS_STRIPE_API_BASE=self.base):
+            records = {r["metric"]: r["value"] for r in collect.collect_stripe(7)}
+        self.assertEqual(records["stripe.checkout_sessions"], 3)
+        self.assertEqual(records["stripe.checkout_sessions_with_email"], 2)
+        self.assertEqual(records["stripe.checkout_sessions_paid"], 1)
+
+    def test_key_without_checkout_access_still_reports_revenue(self):
+        with self.env(STRIPE_API_KEY="rk_no_checkout", APLUS_STRIPE_API_BASE=self.base):
+            metrics = {r["metric"] for r in collect.collect_stripe(7)}
+        self.assertIn("stripe.paid_charges", metrics)
+        self.assertNotIn("stripe.checkout_sessions", metrics)
+
+    def test_redirects_are_refused_so_credentials_stay_put(self):
+        FakeApis.calls.clear()
+        with self.env():
+            with self.assertRaisesRegex(collect.CollectError, "not followed"):
+                collect.http_get(self.base + "/redirect?token=x", {"Authorization": "Bearer secret"})
+        self.assertEqual([path for path, _, _ in FakeApis.calls], ["/redirect"])
 
     def test_stripe_needs_a_valid_key(self):
         with self.env(STRIPE_API_KEY="", APLUS_STRIPE_API_BASE=self.base):
