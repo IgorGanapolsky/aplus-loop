@@ -3,34 +3,53 @@ name: A+ Loop tracker check
 # Install A+ Loop into your project with scripts/install.py first.
 # Copy this file to .github/workflows/aplus-check.yml in that project.
 # Commit TRACKER.md and the installed tools/aplus-loop/battery.py.
-# If your default branch is not main, update push.branches below.
-# This checks structure only: row format and grades for active items.
-# It does not prove the evidence is true or that the change caused the result.
+#
+# What runs:
+# - Every pull request and every push to the default branch: row validation
+#   plus each active row's gates (Check commands, Freshness limits, agents:
+#   rules read from your AGENTS.md). There is deliberately no paths filter, so
+#   the job reports on every PR and can be made a required status check
+#   (Settings > Rules or Branch protection > require "A+ Loop gates").
+# - Daily on a schedule: the same gates against the default branch, so a data
+#   refresh that silently stops is caught the same day. GitHub notifies the
+#   person who last edited the schedule when a scheduled run fails.
+#
+# Gate commands run with this job's permissions. Keep `contents: read` and
+# never switch the trigger to pull_request_target: a PR can edit TRACKER.md,
+# and that would run its commands with a write token.
+# A passing run shows the commands exited 0 and the sources were fresh at run
+# time; it does not prove the commands test the right thing.
 on:
   pull_request:
-    paths:
-      - 'TRACKER.md'
-      - 'tools/aplus-loop/battery.py'
-      - '.github/workflows/aplus-check.yml'
   push:
     branches: [main]
-    paths:
-      - 'TRACKER.md'
-      - 'tools/aplus-loop/battery.py'
-      - '.github/workflows/aplus-check.yml'
+  schedule:
+    - cron: "17 11 * * *"  # Daily, 11:17 UTC. Pick a minute off the hour.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aplus-gates-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  tracker:
+  gates:
+    name: A+ Loop gates
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # git: freshness gates need real commit history.
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate active tracker rows
-        run: python tools/aplus-loop/battery.py TRACKER.md --strict
-      # Opt in once you record full cycles; this fails any PR with an incomplete cycle record.
+      # Install whatever your Check commands need here (for example
+      # `pip install -r requirements.txt`).
+      - name: Validate rows and run gates
+        run: python tools/aplus-loop/battery.py TRACKER.md --strict --run-checks
+      # Opt in once you record full cycles; this fails any run with an incomplete cycle record.
       # - name: Require a complete cycle record
       #   run: python tools/aplus-loop/battery.py TRACKER.md --check-cycle --strict
