@@ -46,7 +46,7 @@ database, CI API) and writes a JSON file. People never type these values.
 
 | Rule | Failure code |
 | --- | --- |
-| `left - right` (unrounded) exceeds `tolerance` | `check_contradicted` |
+| `abs(left - right)` (unrounded) exceeds `tolerance` | `check_contradicted` |
 | A compared fact is missing or `null` | `check_unknown` |
 | An active row cites `fact:NAME` that has no numeric value | `fact_missing` |
 | The goal fact or target is missing | `goal_unknown` |
@@ -69,4 +69,4 @@ which machine value backs the grade. The JSON report adds `freshness`,
 The checker trusts the facts file as written. Its value depends on the
 collector reading the authoritative source with read-only credentials and
 recording when it did. Keep collectors in your project, not in this repo.
-The [synthetic example](../example/verified-facts/) shows a contradicted check.
+The [synthetic example](https://github.com/IgorGanapolsky/aplus-loop/tree/main/example/verified-facts) shows a contradicted check.

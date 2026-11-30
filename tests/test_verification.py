@@ -135,6 +135,17 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("check_contradicted", self.codes(report))
 
+    def test_non_list_checks_is_usage_error(self):
+        for bad in ({}, "", False):
+            code, report = self.run_check("| 1 | A | 10 | ok 2026-11-30T09:00Z | next | product | active |\n",
+                                          facts_doc=facts(checks=bad))
+            self.assertEqual(code, 2)
+
+    def test_garbage_around_machine_timestamp_is_undated(self):
+        code, report = self.run_check("| 1 | A | 10 | ok 2026-11-30T09:00Z | next | product | active |\n",
+                                      facts_doc=facts(generated_at="garbage 2026-11-30"))
+        self.assertIn("facts_undated", self.codes(report))
+
     def test_stale_facts_fail_with_age_limit(self):
         code, report = self.run_check("| 1 | A | 10 | fact:a 2026-11-30T17:00Z | next | product | active |\n",
                                       ["--max-age-hours", "24"], facts(generated_at="2026-11-28T00:00:00Z"))
