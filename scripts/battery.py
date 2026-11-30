@@ -405,6 +405,13 @@ def _age_hours(moment, now):
     return round((now - moment).total_seconds() / 3600.0, 1)
 
 
+def _is_future(observed, now):
+    """More than an hour ahead of the check time; a bare date of today or earlier is never future."""
+    return observed - now > timedelta(hours=1) and not (
+        observed.microsecond == BARE_DATE_MARK and observed.date() <= now.date()
+    )
+
+
 def check_freshness(rows, max_age_hours, now, facts=None):
     """Fail active rows whose newest evidence date is missing, in the future, or older than the limit.
 
@@ -428,9 +435,7 @@ def check_freshness(rows, max_age_hours, now, facts=None):
             entry["status"] = "undated"
             failures.append({"row_id": row["id"], "line": row["line"], "code": "undated_evidence",
                              "message": "evidence has no observation date, so its age cannot be checked"})
-        elif observed - now > timedelta(hours=1) and not (
-            observed.microsecond == BARE_DATE_MARK and observed.date() <= now.date()
-        ):
+        elif _is_future(observed, now):
             entry["status"] = "future"
             failures.append({"row_id": row["id"], "line": row["line"], "code": "future_evidence",
                              "message": "newest evidence date {} is after the check time {}".format(_iso(observed), _iso(now))})
@@ -486,12 +491,20 @@ def verify_facts(rows, facts_doc, now, max_age_hours=None):
         fail("facts_undated", "facts file has no valid generated_at timestamp")
     elif max_age_hours is not None and now - generated > timedelta(hours=max_age_hours):
         fail("facts_stale", "facts were generated {:.1f}h ago (limit {}h)".format(_age_hours(generated, now), max_age_hours))
-    if max_age_hours is not None:
-        for name, fact in sorted(facts.items()):
-            observed = parse_timestamp(fact["observed_at"])
-            if observed is not None and now - observed > timedelta(hours=max_age_hours):
-                fail("fact_stale", "fact {} was observed {:.1f}h ago (limit {}h)".format(
-                    name, _age_hours(observed, now), max_age_hours), fact=name)
+    if generated is not None and _is_future(generated, now):
+        fail("facts_future", "facts generated_at {} is after the check time {}".format(_iso(generated), _iso(now)))
+    for name, fact in sorted(facts.items()):
+        if not fact["observed_at"]:
+            continue
+        observed = parse_timestamp(fact["observed_at"])
+        if observed is None:
+            fail("fact_undated", "fact {} has an invalid observed_at {!r}".format(name, fact["observed_at"]), fact=name)
+        elif _is_future(observed, now):
+            fail("fact_future", "fact {} observed_at {} is after the check time {}".format(
+                name, _iso(observed), _iso(now)), fact=name)
+        elif max_age_hours is not None and now - observed > timedelta(hours=max_age_hours):
+            fail("fact_stale", "fact {} was observed {:.1f}h ago (limit {}h)".format(
+                name, _age_hours(observed, now), max_age_hours), fact=name)
 
     for check in facts_doc["checks"]:
         if not isinstance(check, dict):
@@ -505,9 +518,10 @@ def verify_facts(rows, facts_doc, now, max_age_hours=None):
             result.update(verdict="unknown", delta=None)
             fail("check_unknown", "{}: a compared fact is missing or has no numeric value".format(name), check=name)
         else:
-            delta = round(left["value"] - right["value"], 6)
+            raw_delta = left["value"] - right["value"]
+            delta = round(raw_delta, 6)
             result.update(delta=delta, left_value=left["value"], right_value=right["value"])
-            if abs(delta) > tolerance:
+            if abs(raw_delta) > tolerance:
                 result["verdict"] = "contradicted"
                 fail("check_contradicted", "{}: {} - {} = {:+.2f}, beyond tolerance {:.2f}".format(
                     name, check.get("left"), check.get("right"), delta, tolerance), check=name)

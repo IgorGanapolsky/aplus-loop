@@ -46,11 +46,15 @@ database, CI API) and writes a JSON file. People never type these values.
 
 | Rule | Failure code |
 | --- | --- |
-| `left - right` exceeds `tolerance` | `check_contradicted` |
+| `left - right` (unrounded) exceeds `tolerance` | `check_contradicted` |
 | A compared fact is missing or `null` | `check_unknown` |
 | An active row cites `fact:NAME` that has no numeric value | `fact_missing` |
 | The goal fact or target is missing | `goal_unknown` |
 | `generated_at` is missing or invalid | `facts_undated` |
+| `generated_at` is more than an hour in the future | `facts_future` |
+| A fact's `observed_at` is not a valid date | `fact_undated` |
+| A fact's `observed_at` is more than an hour in the future | `fact_future` |
+| With `--max-age-hours`, `generated_at` or a fact is older than the limit | `facts_stale`, `fact_stale` |
 
 A goal below target is reported (`not met`, gap, progress percent) but is not
 a failure: missing the target is the measurement, not a broken record.

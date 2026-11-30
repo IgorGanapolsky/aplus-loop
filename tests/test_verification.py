@@ -117,6 +117,24 @@ class VerificationTests(unittest.TestCase):
         _, report = self.run_check(row, ["--max-age-hours", "24"])
         self.assertIn("stale_evidence", self.codes(report))
 
+    def test_invalid_and_future_fact_times_fail(self):
+        doc = facts()
+        doc["facts"]["a"]["observed_at"] = "yesterday-ish"
+        doc["facts"]["b"]["observed_at"] = "2026-12-05T00:00:00Z"
+        row = "| 1 | A | 10 | ledger observed 2026-11-30T09:00Z | next | product | active |\n"
+        code, report = self.run_check(row, ["--max-age-hours", "24"], doc)
+        self.assertEqual(code, 1)
+        self.assertIn("fact_undated", self.codes(report))
+        self.assertIn("fact_future", self.codes(report))
+
+    def test_tiny_disagreement_is_not_rounded_away(self):
+        doc = facts(facts={"a": {"value": 0.0000004}, "b": {"value": 0}},
+                    checks=[{"name": "exact", "left": "a", "right": "b", "tolerance": 0}], goal=None)
+        code, report = self.run_check("| 1 | A | 10 | ledger observed 2026-11-30T09:00Z | next | product | active |\n",
+                                      facts_doc=doc)
+        self.assertEqual(code, 1)
+        self.assertIn("check_contradicted", self.codes(report))
+
     def test_stale_facts_fail_with_age_limit(self):
         code, report = self.run_check("| 1 | A | 10 | fact:a 2026-11-30T17:00Z | next | product | active |\n",
                                       ["--max-age-hours", "24"], facts(generated_at="2026-11-28T00:00:00Z"))
