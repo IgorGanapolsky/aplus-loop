@@ -9,6 +9,7 @@ Check commands and json:/git: freshness run only with --run-checks.
 
 import argparse
 import datetime
+import hashlib
 import json
 import re
 import shlex
@@ -27,6 +28,69 @@ LIMITATIONS = [
     "Scores are supplied judgments; one score point is not a measured 1% improvement.",
     "Revenue caps require --revenue-stage and explicit row categories; they are not inferred from item names.",
 ]
+EVIDENCE_LIMITATION = ("Fetched values are checked against the collector log's hashes. That proves the tracker matches "
+                       "the log, not who wrote the log; run collect.py where agents cannot write (for example CI "
+                       "with secrets) for independent evidence.")
+TOKEN = re.compile(r"auto:([A-Za-z0-9_.\-]+)=([^\s@|]+)@([0-9a-f]{12})(?![0-9a-f])")
+
+
+def _evidence_value(value):
+    """Same spelling as collect.format_value."""
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else "{:.2f}".format(value)
+
+
+def _evidence_id(record):
+    body = {key: value for key, value in record.items() if key != "id"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_evidence_log(path):
+    """Read collect.py's JSONL log; refuse any record whose id no longer matches its contents."""
+    records = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            raise ValueError("evidence log line {}: not JSON".format(number))
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or record["id"] != _evidence_id(record):
+            raise ValueError("evidence log line {}: record id does not match its contents; "
+                             "it was edited after collection".format(number))
+        try:
+            record["_fetched"] = datetime.datetime.strptime(record["fetched_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=datetime.timezone.utc)
+            _evidence_value(record["value"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("evidence log line {}: missing fetched_at or numeric value".format(number))
+        records[record["id"][:12]] = record
+    return records
+STAGE_ORDER = ("zero", "first-dollar", "recurring", "target")
+
+
+def revenue_from_log(evidence, claimed):
+    """Compare a revenue stage with the newest fetched Stripe charge count in collect.py's log."""
+    readings = [r for r in (evidence or {}).values()
+                if r.get("metric") == "stripe.paid_charges" and r.get("kind") == "api"]
+    if not readings:
+        raise ValueError("--revenue-from-log: the evidence log has no fetched stripe.paid_charges record; "
+                         "run collect.py stripe first")
+    latest = max(readings, key=lambda r: r["_fetched"])
+    supported = "first-dollar" if latest["value"] > 0 else "zero"
+    effective = claimed if claimed is not None else supported
+    contradicted = STAGE_ORDER.index(effective) > STAGE_ORDER.index(supported)
+    window = latest.get("window") or {}
+    return {"record": latest["id"][:12], "fetched_at": latest["fetched_at"], "window": window,
+            "paid_charges": latest["value"], "claimed_stage": claimed, "supported_stage": supported,
+            "effective_stage": effective, "contradicted": contradicted,
+            "message": ("claimed stage {!r} is not supported: Stripe showed {} paid charges from {} to {}, "
+                        "which supports {!r} at most".format(effective, latest["value"], window.get("start"),
+                                                             window.get("end"), supported)
+                        if contradicted else "stage {!r} is consistent with Stripe ({} paid charges)".format(
+                            effective, latest["value"]))}
+
+
 GATE_LIMITATION = ("A passing gate shows the named command exited 0 or the named source was within its age limit "
                    "at run time; it does not show the command tests the right thing.")
 
@@ -615,7 +679,33 @@ def run_gates(rows, root, now, timeout, agents_path):
     return results
 
 
-def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
+def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days, allow_relayed, now, warn):
+    """Return True when the row cites at least one fresh, matching, fetched value."""
+    tokens = TOKEN.findall(row["evidence"])
+    required = require_fetched and (fetched_categories is None or row["category"] in fetched_categories)
+    fetched = False
+    for metric, value, short in tokens:
+        record = evidence.get(short)
+        label = "auto:{}={}@{}".format(metric, value, short)
+        if record is None:
+            warn(row, "evidence_not_in_log", "{} is not in the evidence log".format(label))
+        elif record.get("metric") != metric or _evidence_value(record["value"]) != value:
+            warn(row, "evidence_mismatch", "{} does not match the log ({}={})".format(
+                label, record.get("metric"), _evidence_value(record["value"])))
+        elif now - record["_fetched"] > datetime.timedelta(days=max_age_days):
+            warn(row, "stale_evidence", "{} was fetched {} days ago; the limit is {}".format(
+                label, (now - record["_fetched"]).days, max_age_days))
+        elif required and record.get("kind") != "api" and not allow_relayed:
+            warn(row, "relayed_evidence", "{} was relayed by an agent, not fetched from the source".format(label))
+        else:
+            fetched = True
+    if required and not tokens:
+        warn(row, "hand_typed_evidence", "evidence has no fetched value; run collect.py and cite its auto: token")
+    return fetched
+
+
+def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None, evidence=None, require_fetched=False,
+              fetched_categories=None, max_age_days=7, allow_relayed=False, now=None):
     rows, snapshot = parse_tracker(text)
     today = today or datetime.date.today()
     active = [row for row in rows if row["status"] == "active"]
@@ -625,7 +715,12 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
     def warn(row, code, message):
         warnings.append({"row_id": row["id"], "line": row["line"], "code": code, "message": message})
 
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    fetched_rows = 0
     for row in active:
+        if evidence is not None:
+            fetched_rows += check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days,
+                                           allow_relayed, now, warn)
         if row["grade"] is None:
             warn(row, "missing_grade", "active item is ungraded; it is excluded from the average")
         if is_placeholder(row["evidence"]):
@@ -662,37 +757,13 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None):
         "status_counts": {status: sum(row["status"] == status for row in rows) for status in STATUSES},
         "gates_declared": sum(len(gate_specs(row)) for row in active),
     }
+    if evidence is not None:
+        summary["fetched_evidence_rows"] = fetched_rows
+        summary["evidence_log_records"] = len(evidence)
     return {"selected_snapshot": snapshot, "rows": rows, "summary": summary,
             "candidates": sorted(graded, key=lambda row: (row["grade"], row["id"]))[:top],
-            "revenue_stage": revenue_stage, "warnings": warnings, "limitations": LIMITATIONS}
-
-
-STAGE_ORDER = ("zero", "first-dollar", "recurring", "target")
-
-
-def revenue_receipt_check(path, claimed):
-    """Compare a claimed revenue stage with a saved Stripe reading from outcome_reader.py."""
-    try:
-        receipt = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeError) as error:
-        raise ValueError("revenue receipt {}: {}".format(path, error))
-    except json.JSONDecodeError:
-        raise ValueError("revenue receipt {} is not JSON".format(path))
-    if not isinstance(receipt, dict) or receipt.get("kind") != "outcome-reading" or receipt.get("source") != "stripe" \
-            or receipt.get("state") != "completed" or receipt.get("stage_supported") not in STAGE_ORDER:
-        raise ValueError("revenue receipt {} is not a completed Stripe reading from outcome_reader.py".format(path))
-    supported = receipt["stage_supported"]
-    effective = claimed if claimed is not None else supported
-    contradicted = STAGE_ORDER.index(effective) > STAGE_ORDER.index(supported)
-    metrics = receipt.get("metrics") or {}
-    return {"receipt": str(path), "fetched_at": receipt.get("fetched_at"), "window": receipt.get("window"),
-            "claimed_stage": claimed, "supported_stage": supported, "effective_stage": effective,
-            "charges_succeeded_not_fully_refunded": metrics.get("charges_succeeded_not_fully_refunded"),
-            "contradicted": contradicted,
-            "message": ("claimed stage {!r} is not supported: the receipt shows {} succeeded, not fully refunded "
-                        "charges, which supports {!r} at most".format(
-                            effective, metrics.get("charges_succeeded_not_fully_refunded"), supported)
-                        if contradicted else "stage {!r} is consistent with the receipt".format(effective))}
+            "revenue_stage": revenue_stage, "warnings": warnings,
+            "limitations": LIMITATIONS + ([EVIDENCE_LIMITATION] if evidence is not None else [])}
 
 
 def score_threshold(value):
@@ -745,10 +816,15 @@ def main(argv=None):
     parser.add_argument("--ceiling", type=score_threshold, default=19, metavar="N", help="low-score summary threshold, independent of revenue caps (default: 19)")
     parser.add_argument("--top", type=positive_integer, default=5, metavar="N", help="number of lowest-scored active candidates (default: 5)")
     parser.add_argument("--revenue-stage", choices=tuple(REVENUE_CAPS), help="apply category-specific rubric caps using the supplied revenue stage")
-    parser.add_argument("--revenue-receipt", type=Path, metavar="FILE", help="Stripe reading saved by outcome_reader.py; derives the stage when --revenue-stage is omitted and exits 1 when a claimed stage outruns it")
     parser.add_argument("--strict", action="store_true", help="return exit 1 if active items have validation warnings")
     parser.add_argument("--diff", action="store_true", help="compare the last two snapshots instead of summarizing the latest")
     parser.add_argument("--check-cycle", action="store_true", help="check whether the tracker records a complete cycle (outcome, baseline, one change, acceptance check, outcome log with verdict); exit 1 when incomplete")
+    parser.add_argument("--evidence-log", type=Path, metavar="PATH", help="collect.py JSONL log; check every auto: token in evidence cells against it")
+    parser.add_argument("--require-fetched", action="store_true", help="warn on active rows whose evidence cites no fetched auto: value (needs --evidence-log)")
+    parser.add_argument("--fetched-categories", metavar="LIST", help="comma-separated categories that need fetched evidence (default: all)")
+    parser.add_argument("--max-age-days", type=positive_integer, default=7, metavar="N", help="fetched values older than N days are stale (default: 7)")
+    parser.add_argument("--revenue-from-log", action="store_true", help="take the revenue stage from the newest fetched stripe.paid_charges record in --evidence-log; exit 1 when --revenue-stage claims more than it supports")
+    parser.add_argument("--allow-relayed", action="store_true", help="accept values an agent relayed with collect.py relay as fetched")
     parser.add_argument("--today", type=date_argument, metavar="YYYY-MM-DD", help="date used for freshness checks (default: today's local date); makes a check repeatable")
     parser.add_argument("--run-checks", action="store_true", help="execute each active row's Check command and evaluate its json:/git: Freshness limit; exit 1 if any gate fails. Commands run with your permissions, without a shell")
     parser.add_argument("--root", type=Path, default=Path("."), metavar="DIR", help="project root for gate commands and paths (default: current directory)")
@@ -757,15 +833,27 @@ def main(argv=None):
     parser.add_argument("--now", type=iso_now, metavar="ISO", help="evaluate json:/git: freshness at this ISO 8601 time instead of the clock (for reproducible checks)")
     parser.add_argument("--json", action="store_true", help="print a machine-readable report")
     args = parser.parse_args(argv)
+    if args.require_fetched and args.evidence_log is None:
+        parser.error("--require-fetched needs --evidence-log")
+    if args.revenue_from_log and not args.evidence_log:
+        parser.error("--revenue-from-log needs --evidence-log")
+    categories = None
+    if args.fetched_categories:
+        categories = {name.strip().lower() for name in args.fetched_categories.split(",") if name.strip()}
+        unknown = categories - set(CATEGORIES)
+        if unknown:
+            parser.error("--fetched-categories: unknown {}".format(", ".join(sorted(unknown))))
     try:
         text = args.tracker.read_text(encoding="utf-8-sig")
+        evidence = load_evidence_log(args.evidence_log) if args.evidence_log else None
         result = check_cycle(text) if args.check_cycle else None
-        revenue = revenue_receipt_check(args.revenue_receipt, args.revenue_stage) if args.revenue_receipt else None
+        revenue = revenue_from_log(evidence, args.revenue_stage) if args.revenue_from_log else None
         stage = revenue["effective_stage"] if revenue else args.revenue_stage
         try:
-            report = summarize(text, args.ceiling, args.top, stage, args.today)
+            report = summarize(text, args.ceiling, args.top, stage, args.today, evidence,
+                               args.require_fetched, categories, args.max_age_days, args.allow_relayed)
         except ValueError:
-            if result is None or args.strict or stage is not None or args.diff:
+            if result is None or args.strict or stage is not None or args.diff or evidence is not None:
                 raise
             # A missing/invalid baseline remains an incomplete standalone cycle.
             report = {"warnings": [], "revenue_stage": None, "limitations": []}
@@ -797,21 +885,21 @@ def main(argv=None):
         return 2
 
     incomplete = result is not None and not result["record_complete"]
-    contradicted = bool(revenue and revenue["contradicted"])
     failed_gates = [gate for gate in (gates or []) if not gate["passed"]]
+    contradicted = bool(revenue and revenue["contradicted"])
     code = 1 if incomplete or contradicted or failed_gates or (args.strict and report["warnings"]) else 0
     status = ("gate_failed" if failed_gates else "incomplete" if incomplete
               else "contradicted" if contradicted
               else ("warnings" if report["warnings"] else ("complete" if result else "ok")))
     report.update(source=str(args.tracker), status=status, exit_code=code)
     if revenue:
-        report["revenue_receipt"] = revenue
+        report["revenue_from_log"] = revenue
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return code
     if revenue:
-        print("revenue:      {} (receipt {}, fetched {})".format(
-            revenue["message"], revenue["receipt"], revenue["fetched_at"]))
+        print("revenue:      {} (record {}, fetched {})".format(
+            revenue["message"], revenue["record"], revenue["fetched_at"]))
     if gates is not None:
         print_gates(gates)
     if result is not None:
@@ -873,6 +961,9 @@ def main(argv=None):
     average = summary["active_average"]
     print("average:      {}".format("{:.1f}/100".format(average) if average is not None else "unavailable (no graded active items)"))
     print("low scores:   {} active at or below {}".format(summary["low_scored_active_rows"], args.ceiling))
+    if "fetched_evidence_rows" in summary:
+        print("fetched:      {} of {} active rows cite a fresh fetched value ({} log records)".format(
+            summary["fetched_evidence_rows"], summary["active_rows"], summary["evidence_log_records"]))
     print("status counts: " + ", ".join("{}={}".format(status, count) for status, count in summary["status_counts"].items()))
     if summary["gates_declared"] and gates is None:
         print("gates:        {} declared, not run (pass --run-checks to execute them)".format(summary["gates_declared"]))
@@ -889,4 +980,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-

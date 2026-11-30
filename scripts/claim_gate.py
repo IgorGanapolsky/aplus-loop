@@ -7,7 +7,9 @@ shipped, deployed, live, merged, passing, verified) it must also do one of:
 
   - cite a receipt path under the evidence folder (default .aplus/evidence/)
     that exists, finished, and shows success: a capture_check.py receipt with
-    command exit 0, or a completed outcome_reader.py reading; or
+    command exit 0; or
+  - quote an auto:metric=value@id token that matches a fetched (not relayed)
+    record in collect.py's evidence log (default .aplus/evidence/metrics.jsonl); or
   - label the claim REPORTED, EXPECTED or UNKNOWN, so the reader knows it was
     not checked.
 
@@ -16,8 +18,9 @@ capture_check.py and cite the receipt, or relabel the claim. It blocks at most
 once per stop (Claude Code sets stop_hook_active on the retry), so it cannot
 trap a session. It runs nothing, fetches nothing and sends nothing.
 
-Settings: APLUS_EVIDENCE_DIR (default .aplus/evidence) and
-APLUS_RECEIPT_MAX_AGE_HOURS (default 24; 0 turns the age check off).
+Settings: APLUS_EVIDENCE_DIR (default .aplus/evidence), APLUS_EVIDENCE_LOG
+(default .aplus/evidence/metrics.jsonl) and APLUS_RECEIPT_MAX_AGE_HOURS
+(default 24; 0 turns the age check off).
 """
 
 from datetime import datetime, timezone
@@ -88,24 +91,52 @@ def judge_receipt(path, max_age_hours):
         return "{} is missing or not JSON".format(path)
     if not isinstance(receipt, dict):
         return "{} is not a receipt".format(path)
-    if receipt.get("kind") == "outcome-reading":
-        if receipt.get("state") != "completed":
-            return "{} is not a completed reading".format(path)
-        when = receipt.get("fetched_at")
-    else:
-        if receipt.get("state") != "completed":
-            return "{} did not complete (state {})".format(path, receipt.get("state"))
-        if receipt.get("command_returncode") != 0:
-            return "{} shows the check failed (exit {})".format(path, receipt.get("command_returncode"))
-        when = receipt.get("finished_at")
-    if max_age_hours > 0:
-        moment = parse_time(when)
-        if moment is None:
-            return "{} has no finish time".format(path)
-        age = (datetime.now(timezone.utc) - moment).total_seconds() / 3600
-        if age > max_age_hours:
-            return "{} is {:.0f} hours old; re-run the check".format(path, age)
+    if receipt.get("state") != "completed":
+        return "{} did not complete (state {})".format(path, receipt.get("state"))
+    if receipt.get("command_returncode") != 0:
+        return "{} shows the check failed (exit {})".format(path, receipt.get("command_returncode"))
+    return too_old(str(path), receipt.get("finished_at"), max_age_hours)
+
+
+def too_old(name, when, max_age_hours):
+    if max_age_hours <= 0:
+        return None
+    moment = parse_time(when)
+    if moment is None:
+        return "{} has no finish time".format(name)
+    age = (datetime.now(timezone.utc) - moment).total_seconds() / 3600
+    if age > max_age_hours:
+        return "{} is {:.0f} hours old; fetch or run it again".format(name, age)
     return None
+
+
+TOKEN = re.compile(r"auto:([A-Za-z0-9_.\-]+)=(-?[0-9]+(?:\.[0-9]+)?)@([0-9a-f]{12})")
+
+
+def judge_token(match, log_path, max_age_hours):
+    """Return None when the token matches a fetched record in collect.py's log, else why not."""
+    metric, value, short = match.groups()
+    name = match.group(0)
+    try:
+        lines = log_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return "{}: evidence log {} not found".format(name, log_path)
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or not str(record.get("id", "")).startswith(short):
+            continue
+        if record.get("metric") != metric:
+            return "{}: log record {} is {}".format(name, short, record.get("metric"))
+        logged = record.get("value")
+        if not isinstance(logged, (int, float)) or abs(float(logged) - float(value)) > 0.005:
+            return "{}: the log says {}".format(name, logged)
+        if record.get("kind") != "api":
+            return "{} was relayed by an agent, not fetched".format(name)
+        return too_old(name, record.get("fetched_at"), max_age_hours)
+    return "{}: no record {} in {}".format(name, short, log_path)
 
 
 def decide(payload, environ=None):
@@ -132,14 +163,20 @@ def decide(payload, environ=None):
         if problem is None:
             return None
         problems.append(problem)
+    log = Path(environ.get("APLUS_EVIDENCE_LOG", folder + "/metrics.jsonl"))
+    for match in TOKEN.finditer(text):
+        problem = judge_token(match, log if log.is_absolute() else root / log, max_age)
+        if problem is None:
+            return None
+        problems.append(problem)
     words = ", ".join(sorted(set(word.lower() for word in found)))
     if problems:
         detail = "The cited receipts do not support it: " + "; ".join(problems) + "."
     else:
-        detail = "No receipt under {}/ is cited.".format(folder)
+        detail = "No receipt under {}/ or auto: token from the evidence log is cited.".format(folder)
     reason = ("A+ Loop claim gate: the reply claims a result ({}). {} Before finishing, run the acceptance "
-              "check with capture_check.py (or read the outcome with outcome_reader.py) and cite the receipt "
-              "path, or label the claim REPORTED, EXPECTED or UNKNOWN.").format(words, detail)
+              "check with capture_check.py and cite the receipt path, or fetch the number with collect.py and "
+              "quote its auto: token, or label the claim REPORTED, EXPECTED or UNKNOWN.").format(words, detail)
     return {"decision": "block", "reason": reason}
 
 

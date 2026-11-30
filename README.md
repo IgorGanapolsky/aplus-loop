@@ -119,23 +119,24 @@ project, use `tools/aplus-loop/capture_check.py` and the bundled
 it never runs commands from a tracker or retries a failed check. Receipts stay
 local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
-### Read the outcome instead of typing it
+### Pull evidence from real sources
 
-`outcome_reader.py` fetches the number from its source of record and saves a
-receipt: Stripe checkouts, paid sessions and succeeded charges for a window,
-or numbers picked out of any HTTPS JSON endpoint (traffic, signups). Pass a
-Stripe receipt to the checker and it sets the revenue stage for you; a typed
-stage that the receipt does not support is reported as contradicted (exit 1).
+`collect.py` fetches numbers itself (Stripe revenue, Microsoft Clarity traffic,
+App Store Connect downloads, inbox reply speed over IMAP, or any JSON API) into
+an append-only log, and prints a token such as
+`auto:stripe.net_revenue_usd=24.99@3f2a9c1b7d4e` for the evidence cell. Then
+`battery.py --evidence-log .aplus/evidence/metrics.jsonl --require-fetched --strict`
+flags rows whose numbers were typed by hand, do not match the log, or are more
+than a week old. Credentials come from environment variables. Run it from the
+[scheduled CI starter](starters/aplus-collect.yml) so agents cannot write the log.
+[Collectors, warnings, and limits](docs/EVIDENCE.md).
 
-```sh
-export STRIPE_API_KEY=rk_live_...   # restricted, read-only key
-python3 scripts/outcome_reader.py stripe --days 7 --output .aplus/evidence/stripe-week.json
-python3 scripts/battery.py TRACKER.md --strict --revenue-receipt .aplus/evidence/stripe-week.json
-```
-
-[Sources, fields, and limits](docs/OUTCOME_READERS.md). For outreach, start from
-the [outreach starter](starters/outreach.md): one row per funnel stage, from
-named buyer to paid order, each counted from its own record.
+Add `--revenue-from-log` and the revenue stage comes from the newest fetched
+Stripe charge count instead of being typed; a `--revenue-stage` that Stripe
+does not support is reported as contradicted (exit 1). `collect.py stripe` also
+records the Checkout funnel (sessions started, with an email, paid). For
+outreach, start from the [outreach starter](starters/outreach.md): one row per
+funnel stage, from named buyer to paid order, each counted from its own record.
 
 ### Hold back "done" until there is a receipt
 

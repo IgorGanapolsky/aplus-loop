@@ -5,8 +5,11 @@ its turn, the hook reads the final message. If it claims a result (done, fixed,
 shipped, deployed, live, merged, passing, verified) the message must also:
 
 - cite a receipt under `.aplus/evidence/` that exists, completed, and passed:
-  a `capture_check.py` receipt with command exit 0, or a completed
-  `outcome_reader.py` reading, finished within the last 24 hours; **or**
+  a `capture_check.py` receipt with command exit 0, finished within the last
+  24 hours; **or**
+- quote an `auto:metric=value@id` token from `collect.py` whose record is in the
+  evidence log, matches the value, was fetched (not relayed), and is under 24
+  hours old; **or**
 - label the claim `REPORTED`, `EXPECTED` or `UNKNOWN` (upper case), so the
   reader knows it was not checked.
 
@@ -35,6 +38,7 @@ The installer does not edit settings files; turning the hook on is your choice.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `APLUS_EVIDENCE_DIR` | `.aplus/evidence` | Folder a cited receipt must be in |
+| `APLUS_EVIDENCE_LOG` | `.aplus/evidence/metrics.jsonl` | collect.py log that `auto:` tokens are checked against |
 | `APLUS_RECEIPT_MAX_AGE_HOURS` | `24` | Older receipts are refused; `0` turns the age check off |
 
 ## Limits

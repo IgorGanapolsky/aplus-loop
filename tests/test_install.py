@@ -72,15 +72,11 @@ class InstallationSafetyTests(unittest.TestCase):
             self.assertIn("(tools/aplus-loop/RUBRIC.md)", (project / "TRACKER.md").read_text())
             self.assertNotIn("python3 scripts/battery.py", (project / "tools/aplus-loop/CYCLE_RECORD.md").read_text())
 
-    def test_fresh_project_gets_outcome_reader_claim_gate_and_outreach_starter(self):
+    def test_fresh_project_gets_claim_gate_and_outreach_starter(self):
         with tempfile.TemporaryDirectory(prefix="aplus project ") as directory:
             project = Path(directory)
             result = self.install(project, "--agent", "none")
             self.assertEqual(result.returncode, 0, result.stderr)
-            reader = subprocess.run([sys.executable, "tools/aplus-loop/outcome_reader.py", "--help"],
-                                    cwd=project, capture_output=True, text=True, check=False)
-            self.assertEqual(reader.returncode, 0, reader.stderr)
-            self.assertIn("STRIPE_API_KEY", reader.stdout)
             gate = subprocess.run([sys.executable, "tools/aplus-loop/claim_gate.py"], input='{"last_assistant_message": "Done."}',
                                   cwd=project, capture_output=True, text=True, check=False)
             self.assertEqual(gate.returncode, 0, gate.stderr)
@@ -88,10 +84,9 @@ class InstallationSafetyTests(unittest.TestCase):
             starter = subprocess.run([sys.executable, "tools/aplus-loop/battery.py", "tools/aplus-loop/OUTREACH_STARTER.md",
                                       "--strict"], cwd=project, capture_output=True, text=True, check=False)
             self.assertEqual(starter.returncode, 0, starter.stdout + starter.stderr)
-            for guide in ("OUTCOME_READERS.md", "OUTREACH_STARTER.md"):
-                text = (project / "tools/aplus-loop" / guide).read_text()
-                self.assertNotIn("scripts/outcome_reader.py", text, guide)
-                self.assertNotIn("python3 scripts/battery.py", text, guide)
+            text = (project / "tools/aplus-loop/OUTREACH_STARTER.md").read_text()
+            self.assertIn("tools/aplus-loop/collect.py", text)
+            self.assertNotIn("scripts/collect.py", text)
             self.assertIn("tools/aplus-loop/claim_gate.py", (project / "tools/aplus-loop/CLAIM_GATE.md").read_text())
 
     def test_existing_tracker_and_instruction_files_are_preserved(self):

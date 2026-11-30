@@ -70,8 +70,8 @@ Inspect matched-row changes and changes in the active population separately.
   customer outcome are different states. Report the state actually observed.
 - For money, use the payment provider's authoritative record and relevant
   order, amount, and status; activity counts cannot establish revenue.
-  Read it with `tools/aplus-loop/outcome_reader.py stripe` and pass the receipt
-  to the checker with `--revenue-receipt` instead of typing a stage.
+  Fetch it with `tools/aplus-loop/collect.py stripe` and run the checker with
+  `--evidence-log ... --revenue-from-log` instead of typing a stage.
 - Correct unsupported earlier claims explicitly. Append the correction and
   evidence when an update is within the requested mode.
 - Report the selected claim or gap, action if any, source, result, and remaining

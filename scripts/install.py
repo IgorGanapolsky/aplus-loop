@@ -14,14 +14,14 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("scripts/capture_check.py", "tools/aplus-loop/capture_check.py"),
-          ("scripts/outcome_reader.py", "tools/aplus-loop/outcome_reader.py"),
+          ("scripts/collect.py", "tools/aplus-loop/collect.py"),
           ("scripts/claim_gate.py", "tools/aplus-loop/claim_gate.py"),
           ("starters/outreach.md", "tools/aplus-loop/OUTREACH_STARTER.md"),
           ("TRACKER.template.md", "tools/aplus-loop/TRACKER.template.md"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
           ("docs/CYCLE_RECORD.md", "tools/aplus-loop/CYCLE_RECORD.md"),
           ("docs/CHECK_RECEIPTS.md", "tools/aplus-loop/CHECK_RECEIPTS.md"),
-          ("docs/OUTCOME_READERS.md", "tools/aplus-loop/OUTCOME_READERS.md"),
+          ("docs/EVIDENCE.md", "tools/aplus-loop/EVIDENCE.md"),
           ("docs/CLAIM_GATE.md", "tools/aplus-loop/CLAIM_GATE.md"),
           ("docs/GATES.md", "tools/aplus-loop/GATES.md"),
           ("docs/INSTALLED.md", "tools/aplus-loop/GETTING_STARTED.md"),
@@ -39,7 +39,7 @@ def installation_plan(agent):
     for source, destination in mapping:
         content = (ROOT / source).read_bytes()
         if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md", "docs/CHECK_RECEIPTS.md",
-                      "docs/OUTCOME_READERS.md", "starters/outreach.md"):
+                      "docs/EVIDENCE.md", "starters/outreach.md"):
             text = content.decode("utf-8").replace("python3 scripts/battery.py", "python3 tools/aplus-loop/battery.py")
             text = text.replace("(docs/CYCLE_RECORD.md)", "(CYCLE_RECORD.md)")
             if source == "docs/INSTALLED.md":
@@ -49,8 +49,13 @@ def installation_plan(agent):
                 text = text.replace("scripts/capture_check.py", "tools/aplus-loop/capture_check.py")
                 text = text.replace("--artifact scripts/battery.py", "--artifact tools/aplus-loop/battery.py")
                 text = text.replace("example/DEMO.md", "tools/aplus-loop/DEMO.md")
-            if source in ("docs/OUTCOME_READERS.md", "starters/outreach.md"):
-                text = text.replace("scripts/outcome_reader.py", "tools/aplus-loop/outcome_reader.py")
+            if source == "starters/outreach.md":
+                text = text.replace("scripts/collect.py", "tools/aplus-loop/collect.py")
+            if source == "docs/EVIDENCE.md":
+                text = text.replace("scripts/collect.py", "tools/aplus-loop/collect.py")
+                text = text.replace("scripts/battery.py", "tools/aplus-loop/battery.py")
+                text = text.replace("](../starters/aplus-collect.yml)",
+                                    "](https://github.com/IgorGanapolsky/aplus-loop/blob/main/starters/aplus-collect.yml)")
             content = text.encode("utf-8")
         plan.append((destination, content))
     tracker = (ROOT / "TRACKER.template.md").read_text(encoding="utf-8")

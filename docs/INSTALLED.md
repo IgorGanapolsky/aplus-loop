@@ -29,6 +29,12 @@ relevant files; save separate baseline and after receipts. Read the bundled
 [check-receipt guide](CHECK_RECEIPTS.md) for timeout, output limits, and local
 data handling. This captures an observation; it does not grade an outcome.
 
+To cite numbers the source reported instead of typing them, run
+`python3 tools/aplus-loop/collect.py stripe --days 7` (or `clarity`, `appstore`,
+`imap`, `json`) and paste the printed `auto:` token into the evidence cell. Add
+`--evidence-log .aplus/evidence/metrics.jsonl --require-fetched` to the checker
+to flag hand-typed values. See the bundled [evidence guide](EVIDENCE.md).
+
 ## 2. Record a baseline before changing anything
 
 Open the project-root `TRACKER.md`. A new tracker starts with one active row.

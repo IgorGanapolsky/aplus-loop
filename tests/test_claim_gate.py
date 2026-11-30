@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import claim_gate  # noqa: E402
+import collect  # noqa: E402,F401
 
 GATE = Path(__file__).resolve().parents[1] / "scripts/claim_gate.py"
 
@@ -71,10 +72,28 @@ class ClaimGateTests(unittest.TestCase):
         verdict = self.decide("Shipped. Receipt .aplus/evidence/nowhere.json")
         self.assertIn("missing", verdict["reason"])
 
-    def test_completed_outcome_reading_supports_claim(self):
-        path = self.receipt("stripe.json", kind="outcome-reading", command_returncode=None,
-                            fetched_at=datetime.now(timezone.utc).isoformat())
-        self.assertIsNone(self.decide("Verified: 0 paid orders this week ({}).".format(path)))
+    def log_record(self, metric, value, kind="api", hours_ago=0):
+        import collect
+        fetched = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=hours_ago)
+        record = collect.make_record(metric, value, "charges", "stripe", (fetched - timedelta(days=7), fetched),
+                                     "test", "0" * 64, kind=kind, fetched_at=fetched)
+        with (self.root / ".aplus/evidence/metrics.jsonl").open("a") as log:
+            log.write(json.dumps(record, sort_keys=True) + "\n")
+        return collect.token(record)
+
+    def test_fetched_auto_token_supports_claim(self):
+        token = self.log_record("stripe.paid_charges", 0)
+        self.assertIsNone(self.decide("Verified: 0 paid orders this week ({}).".format(token)))
+
+    def test_auto_token_problems_are_named(self):
+        relayed = self.log_record("stripe.paid_charges", 2, kind="relayed")
+        self.assertIn("relayed", self.decide("Verified: {}".format(relayed))["reason"])
+        stale = self.log_record("stripe.paid_charges", 1, hours_ago=30)
+        self.assertIn("30 hours old", self.decide("Verified: {}".format(stale))["reason"])
+        good = self.log_record("stripe.paid_charges", 4)
+        forged = good.replace("=4@", "=9@")
+        self.assertIn("the log says 4", self.decide("Verified: {}".format(forged))["reason"])
+        self.assertIn("no record", self.decide("Verified: auto:x.y=1@abcdefabcdef")["reason"])
 
     def test_labels_allow_unchecked_claims(self):
         self.assertIsNone(self.decide("REPORTED: the deploy job says the site is live; I did not check it."))

@@ -7,18 +7,33 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
-- `outcome_reader.py` reads an outcome from its source of record and saves a
-  write-once receipt: Stripe Checkout Sessions and charges for a window
-  (funnel counts, net amount, supported revenue stage), or named numbers from
-  any HTTPS JSON endpoint. Keys and secret-looking query values are never stored.
-- `battery.py --revenue-receipt FILE` derives the revenue stage from a Stripe
-  reading, and exits 1 with status `contradicted` when `--revenue-stage`
-  claims more than the reading supports.
+- `battery.py --revenue-from-log` takes the revenue stage from the newest fetched
+  `stripe.paid_charges` record in the evidence log, and exits 1 with status
+  `contradicted` when `--revenue-stage` claims more than Stripe supports.
+- `collect.py stripe` also records the Checkout funnel for the window
+  (`stripe.checkout_sessions`, `_with_email`, `_paid`). A key without Checkout
+  Sessions access still gets its revenue records.
+- `collect.py` no longer follows HTTP redirects: urllib resent the
+  Authorization header to the new location, including another host or plain HTTP.
 - `claim_gate.py`, an optional Claude Code Stop hook, sends the agent back once
   when its final message claims a result without citing a passing, recent
   receipt or labeling the claim REPORTED, EXPECTED or UNKNOWN.
 - New outreach starter: one row per funnel stage from named buyer to paid order.
-- The installer adds the reader, the gate, their guides and the outreach starter.
+- The installer adds the gate, its guide and the outreach starter.
+- `test_install` no longer runs the optional `npx thumbgate` step from the
+  installed guide (network, placeholder text).
+- Optional `collect.py` fetches evidence from the source: Stripe net revenue,
+  Microsoft Clarity sessions and users, App Store Connect first-time downloads
+  and proceeds, inbox reply speed over IMAP, and any JSON API. Each value is
+  appended to a JSONL log with its source, request, fetch time, window, response
+  hash, and a self-hashing record id. Values copied from tools without an API
+  are stored as `relayed`. Credentials come only from environment variables.
+- `battery.py --evidence-log` checks `auto:` tokens in evidence cells against
+  that log (mismatch, unknown, stale, relayed) and refuses an edited log.
+  `--require-fetched` flags active rows with hand-typed evidence;
+  `--fetched-categories`, `--max-age-days`, and `--allow-relayed` tune it.
+- Added a scheduled CI starter that runs the collectors with repository
+  secrets and commits the log as the Actions bot, and an evidence guide.
 - Gates. Optional `Check` and `Freshness` tracker columns. With the new
   `--run-checks` flag the checker runs each active row's command (no shell,
   per-command timeout) and fails when a declared data source is older than
