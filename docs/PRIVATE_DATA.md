@@ -26,7 +26,7 @@ Fictional positions snapshot:
   "positions": [
     {"label": "fictional item A", "quantity": 2, "fictional_price": 10},
     {"label": "fictional item B", "quantity": 3, "fictional_price": 5}
-n  ],
+  ],
   "source": "fictional local fixture: fixtures/fictional_positions.csv",
   "command": "python3 local_snapshot_job.py --input fixtures/fictional_positions.csv --output snapshots/fictional_daily.json",
   "query": "SELECT label, quantity, fictional_price FROM fictional_positions_fixture ORDER BY label;",
