@@ -29,7 +29,7 @@ SALES_TSV = (
     "Apple Identifier\tParent Identifier\n"
     "APPLE\tdg\tDayglass\tF1\t3\t6.99\tUSD\t111\t\n"
     "APPLE\tdg\tDayglass\tF7\t40\t0\tUSD\t111\t\n"
-    "APPLE\tdg\tDayglass Pro\tIA1-M\t2\t2.10\tUSD\t222\t111\n"
+    "APPLE\tdg.pro\tDayglass Pro\tIA1-M\t2\t2.10\tUSD\t222\tdg\n"
     "APPLE\tother\tOther\t1F\t5\t0\tUSD\t999\t\n"
 )
 
@@ -62,6 +62,10 @@ class FakeApis(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps({"data": data, "has_more": True}).encode())
             data = [{"id": "ch_3", "status": "succeeded", "paid": True, "currency": "usd", "amount": 1000,
                      "amount_refunded": 500},
+                    {"id": "ch_5", "status": "succeeded", "paid": True, "captured": False, "currency": "usd",
+                     "amount": 10000, "amount_captured": 0, "amount_refunded": 0},
+                    {"id": "ch_6", "status": "succeeded", "paid": True, "captured": True, "currency": "usd",
+                     "amount": 3000, "amount_captured": 2000, "amount_refunded": 0},
                     {"id": "ch_4", "status": "succeeded", "paid": True, "currency": "jpy", "amount": 700,
                      "amount_refunded": 0}]
             return self.send(200, json.dumps({"data": data, "has_more": False}).encode())
@@ -98,10 +102,11 @@ class CollectorTests(unittest.TestCase):
     def test_stripe_pages_sums_net_revenue_and_skips_failed_charges(self):
         with self.env(STRIPE_API_KEY="rk_test", APLUS_STRIPE_API_BASE=self.base):
             records = {r["metric"]: r for r in collect.collect_stripe(7)}
-        self.assertEqual(records["stripe.net_revenue_usd"]["value"], 24.99)
-        self.assertEqual(records["stripe.net_revenue_usd"]["details"], {"charges": 2})
+        # Uncaptured authorizations are not revenue; partial captures count only what was captured.
+        self.assertEqual(records["stripe.net_revenue_usd"]["value"], 44.99)
+        self.assertEqual(records["stripe.net_revenue_usd"]["details"], {"charges": 3})
         self.assertEqual(records["stripe.net_revenue_jpy"]["value"], 700)
-        self.assertEqual(records["stripe.paid_charges"]["value"], 3)
+        self.assertEqual(records["stripe.paid_charges"]["value"], 4)
         self.assertIn("2 page(s)", records["stripe.paid_charges"]["request"])
         for record in records.values():
             self.assertEqual(record["id"], collect.record_id(record))
@@ -123,9 +128,14 @@ class CollectorTests(unittest.TestCase):
             collect.collect_clarity(7)
 
     def test_sales_report_counts_first_time_downloads_not_updates(self):
-        downloads, proceeds = collect.parse_sales_report(SALES_TSV, {"111"})
+        # In-app purchase rows name their app by SKU, not by Apple ID.
+        skus = collect.app_skus([SALES_TSV], {"111"})
+        self.assertEqual(skus, {"dg"})
+        downloads, proceeds = collect.parse_sales_report(SALES_TSV, {"111"}, skus)
         self.assertEqual(downloads, 3)
         self.assertAlmostEqual(proceeds["usd"], 3 * 6.99 + 2 * 2.10)
+        self.assertAlmostEqual(collect.parse_sales_report(SALES_TSV, skus={"dg"})[1]["usd"], 3 * 6.99 + 2 * 2.10)
+        self.assertAlmostEqual(collect.parse_sales_report(SALES_TSV, {"111"})[1]["usd"], 3 * 6.99)
         self.assertEqual(collect.parse_sales_report(SALES_TSV)[0], 8)
 
     def test_der_signature_converts_to_fixed_width(self):

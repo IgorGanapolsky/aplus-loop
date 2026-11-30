@@ -41,9 +41,9 @@ them. Use read-only keys where the source offers them.
 
 | Collector | Metrics | Environment |
 | --- | --- | --- |
-| `stripe --days 7` | `stripe.net_revenue_<currency>` (succeeded charges minus refunds), `stripe.paid_charges` | `STRIPE_API_KEY` (restricted key with Charges read) |
+| `stripe --days 7` | `stripe.net_revenue_<currency>` (captured money from succeeded charges, minus refunds; uncaptured authorizations excluded), `stripe.paid_charges` | `STRIPE_API_KEY` (restricted key with Charges read) |
 | `clarity --days 1..3` | `clarity.sessions`, `clarity.human_sessions`, `clarity.users` | `CLARITY_API_TOKEN` (Settings > Data Export). Clarity allows 10 calls per project per day and only the last 3 days. |
-| `appstore --days 7 [--apple-id ID]` | `appstore.downloads` (first-time downloads; updates and re-downloads excluded), `appstore.proceeds_<currency>` | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_PATH` (.p8), `ASC_VENDOR_NUMBER`; needs the `openssl` command to sign the token |
+| `appstore --days 7 [--apple-id ID] [--sku SKU]` | `appstore.downloads` (first-time downloads; updates and re-downloads excluded), `appstore.proceeds_<currency>` | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY_PATH` (.p8), `ASC_VENDOR_NUMBER`; needs the `openssl` command to sign the token |
 | `imap --days 7 [--sent FOLDER]` | `inbox.inbound`, `inbox.unanswered`, `inbox.median_reply_hours` | `IMAP_HOST`, `IMAP_USER`, `IMAP_PASSWORD` (an app password), optional `IMAP_ALIASES`. iCloud: `imap.mail.me.com`, sent folder `Sent Messages`; Gmail: `imap.gmail.com`, `[Gmail]/Sent Mail` |
 | `json --url URL --pointer /path --metric NAME --source NAME` | any one number from a JSON API (PostHog, Plausible, a status page) | `--token-env VAR` for a bearer token, `--header-env Name=VAR` for others |
 | `relay --metric NAME --value N --source NAME --raw FILE` | a number copied from a tool with no API the script can call, such as an MCP tool | none; stored with `kind: relayed` and the raw file's hash |

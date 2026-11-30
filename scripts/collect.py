@@ -162,15 +162,17 @@ def collect_stripe(days, currency="usd", end=None):
         body = parse_json(raw, "Stripe")
         charges = body.get("data", [])
         for charge in charges:
-            if charge.get("status") != "succeeded" or not charge.get("paid"):
+            # paid is also true for an authorization awaiting capture; count only captured money.
+            if charge.get("status") != "succeeded" or not charge.get("paid") or charge.get("captured") is False:
                 continue
             code = str(charge.get("currency", "")).lower()
-            totals[code] = totals.get(code, 0) + int(charge.get("amount", 0)) - int(charge.get("amount_refunded", 0))
+            captured = charge.get("amount_captured", charge.get("amount", 0))
+            totals[code] = totals.get(code, 0) + int(captured) - int(charge.get("amount_refunded", 0))
             counts[code] = counts.get(code, 0) + 1
         if not body.get("has_more") or not charges:
             break
         after = charges[-1]["id"]
-    request = "GET /v1/charges created in window, status=succeeded, net of refunds ({} page(s))".format(pages)
+    request = "GET /v1/charges created in window, succeeded and captured, net of refunds ({} page(s))".format(pages)
     records = []
     for code in sorted(totals):
         amount = totals[code] if code in ZERO_DECIMAL else round(totals[code] / 100.0, 2)
@@ -265,12 +267,27 @@ def appstore_jwt(key_id, issuer, key_path, issued=None):
     return "{}.{}".format(signing_input.decode("ascii"), b64url(der_to_raw(result.stdout)))
 
 
-def parse_sales_report(text, apple_ids=None):
-    downloads, proceeds = 0, {}
+def sales_rows(text):
     reader = csv.DictReader(io.StringIO(text), delimiter="\t")
-    for row in reader:
-        row = {str(key).strip(): (value or "").strip() for key, value in row.items() if key is not None}
-        if apple_ids and row.get("Apple Identifier") not in apple_ids and row.get("Parent Identifier") not in apple_ids:
+    return [{str(key).strip(): (value or "").strip() for key, value in row.items() if key is not None}
+            for row in reader]
+
+
+def app_skus(texts, apple_ids):
+    """SKUs of the selected apps; in-app purchase rows name their app by SKU in Parent Identifier."""
+    return {row.get("SKU") for text in texts for row in sales_rows(text)
+            if row.get("Apple Identifier") in apple_ids and not row.get("Parent Identifier") and row.get("SKU")}
+
+
+def parse_sales_report(text, apple_ids=None, skus=None):
+    """Count first-time downloads and proceeds. With apple_ids or skus, keep only those apps
+    and the in-app purchases whose Parent Identifier is one of their SKUs."""
+    downloads, proceeds = 0, {}
+    selected = bool(apple_ids or skus)
+    apple_ids, skus = set(apple_ids or ()), set(skus or ())
+    for row in sales_rows(text):
+        if selected and not (row.get("Apple Identifier") in apple_ids or row.get("SKU") in skus
+                             or row.get("Parent Identifier") in skus):
             continue
         units = _count(row.get("Units", "0"))
         if row.get("Product Type Identifier") in APP_DOWNLOAD_TYPES:
@@ -284,7 +301,7 @@ def parse_sales_report(text, apple_ids=None):
     return downloads, proceeds
 
 
-def collect_appstore(days, apple_ids=None, end_date=None):
+def collect_appstore(days, apple_ids=None, end_date=None, skus=None):
     key_id, issuer, key_path, vendor = require_env("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_PRIVATE_KEY_PATH",
                                                    "ASC_VENDOR_NUMBER")
     base = os.environ.get("APLUS_ASC_API_BASE", "https://api.appstoreconnect.apple.com").rstrip("/")
@@ -292,7 +309,7 @@ def collect_appstore(days, apple_ids=None, end_date=None):
     # Daily reports appear about a day late; default to the last full day.
     last = end_date or (utc_now().date() - timedelta(days=1))
     digest = hashlib.sha256()
-    downloads, proceeds, empty_days = 0, {}, []
+    downloads, proceeds, empty_days, texts = 0, {}, [], []
     for offset in range(days):
         day = last - timedelta(days=offset)
         params = urllib.parse.urlencode([("filter[frequency]", "DAILY"), ("filter[reportType]", "SALES"),
@@ -308,8 +325,10 @@ def collect_appstore(days, apple_ids=None, end_date=None):
                 continue
             raise
         digest.update(raw)
-        text = gzip.decompress(raw).decode("utf-8") if raw[:2] == b"\x1f\x8b" else raw.decode("utf-8")
-        day_downloads, day_proceeds = parse_sales_report(text, apple_ids)
+        texts.append(gzip.decompress(raw).decode("utf-8") if raw[:2] == b"\x1f\x8b" else raw.decode("utf-8"))
+    skus = set(skus or ()) | (app_skus(texts, apple_ids) if apple_ids else set())
+    for text in texts:
+        day_downloads, day_proceeds = parse_sales_report(text, apple_ids, skus)
         downloads += day_downloads
         for currency, amount in day_proceeds.items():
             proceeds[currency] = proceeds.get(currency, 0.0) + amount
@@ -319,6 +338,8 @@ def collect_appstore(days, apple_ids=None, end_date=None):
     details = {"days_without_activity": empty_days}
     if apple_ids:
         details["apple_ids"] = sorted(apple_ids)
+    if skus:
+        details["skus"] = sorted(skus)
     records = [make_record("appstore.downloads", downloads, "first-time downloads", "app-store-connect",
                            window, request, digest.hexdigest(), details=details)]
     for currency in sorted(proceeds):
@@ -496,7 +517,9 @@ def main(argv=None):
 
     appstore = sub.add_parser("appstore", help="first-time downloads and proceeds (env ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY_PATH, ASC_VENDOR_NUMBER)")
     appstore.add_argument("--days", type=int, default=7)
-    appstore.add_argument("--apple-id", action="append", default=[], help="count only this app (repeatable)")
+    appstore.add_argument("--apple-id", action="append", default=[], help="count only this app and its in-app purchases (repeatable)")
+    appstore.add_argument("--sku", action="append", default=[], help="count only the app with this SKU and its in-app purchases (repeatable); "
+                          "use it when the app had no sales rows in the window")
 
     imap = sub.add_parser("imap", help="reply speed (env IMAP_HOST, IMAP_USER, IMAP_PASSWORD app password; optional IMAP_ALIASES)")
     imap.add_argument("--days", type=int, default=7)
@@ -532,7 +555,7 @@ def main(argv=None):
         elif args.collector == "clarity":
             records = collect_clarity(args.days)
         elif args.collector == "appstore":
-            records = collect_appstore(args.days, set(args.apple_id) or None)
+            records = collect_appstore(args.days, set(args.apple_id) or None, skus=set(args.sku) or None)
         elif args.collector == "imap":
             records = collect_imap(args.days, args.inbox, args.sent, args.ignore_from or None)
         elif args.collector == "json":
