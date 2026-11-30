@@ -7,7 +7,18 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
-No unreleased changes recorded.
+- Optional `collect.py` fetches evidence from the source: Stripe net revenue,
+  Microsoft Clarity sessions and users, App Store Connect first-time downloads
+  and proceeds, inbox reply speed over IMAP, and any JSON API. Each value is
+  appended to a JSONL log with its source, request, fetch time, window, response
+  hash, and a self-hashing record id. Values copied from tools without an API
+  are stored as `relayed`. Credentials come only from environment variables.
+- `battery.py --evidence-log` checks `auto:` tokens in evidence cells against
+  that log (mismatch, unknown, stale, relayed) and refuses an edited log.
+  `--require-fetched` flags active rows with hand-typed evidence;
+  `--fetched-categories`, `--max-age-days`, and `--allow-relayed` tune it.
+- Added a scheduled CI starter that runs the collectors with repository
+  secrets and commits the log as the Actions bot, and an evidence guide.
 
 ## v0.3.0 — 2026-11-30
 
