@@ -1,7 +1,14 @@
 # Changelog
 
+Published tags in this recreated repository begin at v0.2.1. Earlier entries
+are retained historical notes; their old tags, release pages, and pull-request
+numbers are not available here. The former `2.0.0` label below is historical
+naming, not a release in the current v0.x sequence.
+
 ## Unreleased
 
+- Fresh-project trackers now start with one neutral active row. The README
+  and installed guides match that default; additional rows are optional.
 - Optional `capture_check.py` records an explicitly supplied command's output,
   exit code, timing, and named artifact hashes before and after. It has bounded
   retained output, a timeout, no automatic retries, and no receipt overwrite.
@@ -13,6 +20,13 @@
 - README positioning now distinguishes an execution loop, an actual acceptance
   check, and record validation without claiming the validator authenticates outcomes.
 
+## v0.2.3 — 2026-11-29
+
+These changes were included in the v0.2.3 tag; their entries previously remained
+under Unreleased.
+
+- Added the README's "Where it fits" table. Its validation claims were corrected
+  after this release; see the current README for the supported boundaries.
 - Responsive project page with a prominent runnable check, readable before/after
   results, light and dark themes, and a direct path into a first cycle.
 - Separate Chromium/WebKit checks for phone, tablet, and desktop layouts; CI
@@ -53,7 +67,7 @@ verify.
 - **Flagship reproducible case** (`example/strict-fix/`): the strict-diff
   fix as a complete cycle, with evidence labeled Maintainer-reported /
   Observed / Reproduced and an invented violating fixture so the
-  reproduction runs anywhere, no tags required.
+  reproduction runs anywhere, no historical tags required.
 - **Fresh-project installation**: `scripts/install.py` installs the whole
   bundle (checker, template, rubric, integration) into another project,
   never overwriting existing files; covered by an automated fresh-project
@@ -65,18 +79,19 @@ verify.
   like and what evidence justifies moving up.
 - Replaced the first-cycle example with a fictional one,
   `example/synthetic-cycle/` (invented numbers, labeled SYNTHETIC), and
-  updated the README, project page and CI to use it. The v0.1.0 and v0.1.1
-  tags still contain the earlier example directory; main no longer does.
+  updated the README, project page and CI to use it. Earlier versions used
+  a previous example directory; their tags are not published in this recreated
+  public repository.
 - CI also exercises the advertised minimum Python (3.8 on ubuntu-22.04).
 
 ## v0.1.1 — 2026-11-29
 
 - `--diff` now honors `--strict` and `--revenue-stage`: the latest
   snapshot is validated in diff mode, warnings print, and strict mode
-  exits 1 on violations (PR #2, with five new tests — 26 total).
+  exits 1 on violations (five new tests — 26 total in that historical version).
 - Worked example (`example/TRACKER.md`) aligned with current tracker
   semantics: Category/Status columns, an appended follow-up snapshot, and
-  "+1 score point, not 1%" language (PR #1).
+  "+1 score point, not 1%" language.
 - Drop-in agent skills: `.claude/skills/aplus-loop/SKILL.md` (Claude Code)
   and `.cursor/rules/aplus-loop.mdc` (Cursor).
 - README: inline claim-vs-verified-evidence table near the top.
@@ -87,7 +102,7 @@ verify.
   grade and status changes, added/removed rows, evidence updates — with
   three new regression tests (21 total).
 - A first-cycle example directory, `example/real-cycle/`, since replaced
-  (see Unreleased).
+  by the synthetic example described in the historical v0.2.0 notes.
 - Visual loop diagram (`assets/loop-sequence.svg`) and a tighter README
   opening; claim-vs-verified table on the project page.
 - Prompts pack: weekly re-grade, verify-a-claim, and an AGENTS.md snippet,
@@ -96,10 +111,11 @@ verify.
 - CI (Python 3.10 + 3.12: tests, strict demo, real-cycle diff; the code
   itself stays 3.8-compatible), a "Share a
   cycle" issue template, and a GitHub Pages site under `docs/`.
-- History: this repo's history begins at a single clean commit. The
-  framework is generic. See Unreleased for a later correction to the example.
+- Historical intent: begin with a clean public history and a generic framework.
+  The current repository was subsequently recreated; see the note above about
+  unavailable historical tags and the v0.2.0 entry about the example correction.
 
-## 2.0.0 (2026-11-29)
+## Historical naming: 2.0.0 — 2026-11-29
 - First-run experience: synthetic demo with expected output, one-cycle walkthrough, header image.
 - `scripts/battery.py`: rejects impossible grades, handles malformed arguments, separates unknown grades, summarizes the latest snapshot, keeps retired and paused rows out of the active queue, optional revenue-stage caps.
 - Score points are labeled as points, not measured percent improvements.

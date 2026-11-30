@@ -31,9 +31,10 @@ data handling. This captures an observation; it does not grade an outcome.
 
 ## 2. Record a baseline before changing anything
 
-Open the project-root `TRACKER.md`. One relevant active row is enough.
-Replace the default item names and remove unused template rows that do not
-apply to your goal. Keep real prior observations in an existing tracker.
+Open the project-root `TRACKER.md`. A new tracker starts with one active row.
+Fill it for your outcome; add others only when they help a decision. If an
+existing tracker has unused template rows, remove those that do not apply.
+Keep real prior observations.
 
 Name one outcome, its unit, and the measurement conditions. Choose a check
 that directly observes it, such as an existing CLI test. Run that check now
