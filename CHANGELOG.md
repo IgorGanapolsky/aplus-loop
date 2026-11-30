@@ -19,6 +19,9 @@ naming, not a release in the current v0.x sequence.
   receipt or labeling the claim REPORTED, EXPECTED or UNKNOWN.
 - New outreach starter: one row per funnel stage from named buyer to paid order.
 - The installer adds the reader, the gate, their guides and the outreach starter.
+- Added `example/reply-time/`, a fictional complete cycle for a non-code metric
+  (hours to first reply to a lead). All data is invented teaching data. It passes
+  `--check-cycle --strict --diff --revenue-stage zero` and is checked in CI.
 
 ## v0.3.0 — 2026-11-30
 
