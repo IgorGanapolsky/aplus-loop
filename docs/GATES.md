@@ -64,14 +64,16 @@ If the rule is renamed, removed or its command changes, the gate fails with
 silently drift from the rules agents actually follow. Use `--agents PATH` for
 an AGENTS.md outside the root.
 
-## Run gates on every PR and every day
+## Run gates in CI (opt in)
 
 Copy [starters/aplus-check.yml](https://github.com/IgorGanapolsky/aplus-loop/blob/main/starters/aplus-check.yml) to
-`.github/workflows/aplus-check.yml`. It runs on every pull request (no path
-filter, so it can be a required status check), on pushes to `main`, and daily
-on a schedule, so a stalled data refresh fails the same day. If GitHub
-Actions minutes are a concern, run the same command from any scheduler you
-already have; the checker needs only Python 3.8+.
+`.github/workflows/aplus-check.yml`. By default it only validates rows
+(`--strict`) on every pull request, on pushes to `main`, and daily; it runs no
+command from the tracker. To run gates in CI, uncomment the `--run-checks`
+step. That executes whatever the tracker names, including a command added in a
+pull request, so review tracker changes like code. If GitHub Actions minutes are
+a concern, run the same command from any scheduler you already have; the
+checker needs only Python 3.8+.
 
 ## Safety and limits
 
