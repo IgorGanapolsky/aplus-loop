@@ -129,9 +129,9 @@ All observations and artifact labels in this example are fictional teaching data
 ## When a check fails: keep it from happening again
 
 A failed or rejected cycle is a lesson about how the agent works. If you use
-[ThumbGate](https://thumbgate.ai/?utm_source=aplus-loop&utm_medium=installed-guide&utm_campaign=aplus-loop),
-record it as a thumbs-down so the same mistake is checked before the agent's
-next command runs:
+[ThumbGate](https://thumbgate.ai/?utm_source=aplus-loop&utm_medium=installed-guide&utm_campaign=aplus-loop)
+(same maintainer as A+ Loop), record it as a thumbs-down. It can become a rule
+checked before the agent's next command; free-tier limits apply:
 
 ```sh
 npx thumbgate capture --feedback=down \

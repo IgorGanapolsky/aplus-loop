@@ -20,6 +20,9 @@ naming, not a release in the current v0.x sequence.
   schedule, with full history for `git:` freshness.
 - New guide `docs/GATES.md` (installed as `tools/aplus-loop/GATES.md`) and a
   synthetic `example/gates/` tracker.
+- Added `example/reply-time/`, a fictional complete cycle for a non-code metric
+  (hours to first reply to a lead). All data is invented teaching data. It passes
+  `--check-cycle --strict --diff --revenue-stage zero` and is checked in CI.
 
 ## v0.3.0 — 2026-11-30
 
