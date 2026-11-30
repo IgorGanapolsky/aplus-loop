@@ -119,18 +119,46 @@ project, use `tools/aplus-loop/capture_check.py` and the bundled
 it never runs commands from a tracker or retries a failed check. Receipts stay
 local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
-### Validate tracker changes in GitHub Actions
+### Make rows prove themselves: gates
+
+A filled-in Evidence cell is still only a claim. Add optional `Check` and
+`Freshness` columns and the checker can test the row itself:
+
+| # | Item | Grade | Evidence | Next move | Check | Freshness | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Lot catalog | 40 | refreshed 2026-11-27 | Keep refresh daily | | `json:public/data.json#generated_at <= 7d` | active |
+| 2 | Desk boots | 70 | boot check green | Keep it green | agents:#desk-pre-merge-gate | | active |
+| 3 | Lien tests | 65 | 151 passed | Cover new county | `python3 -m pytest tests/test_liens.py -q` | | active |
+
+```sh
+python3 scripts/battery.py TRACKER.md --strict --run-checks
+```
+
+- **Check** runs a command (no shell, with a timeout) and fails the run if it
+  exits non-zero.
+- **Freshness** fails when a data source is older than its limit: a timestamp
+  inside a JSON file (`json:PATH#key`) or the last commit touching a path
+  (`git:PATH`). A catalog whose refresh silently stopped fails the same day.
+- **agents:** reads the command from a section of your existing `AGENTS.md`
+  instead of copying it, and fails if that rule is renamed or its command
+  changes.
+
+Nothing executes without `--run-checks`. Try the synthetic example:
+`cd example/gates && python3 ../../scripts/battery.py TRACKER.md --run-checks --now 2026-11-30T12:00:00Z`.
+[Syntax, safety, and limits](docs/GATES.md).
+
+### Run gates on every PR and every day in GitHub Actions
 
 After installing the tools, copy the [CI starter](starters/aplus-check.yml) to
 `.github/workflows/aplus-check.yml` in your project. Commit the installed checker
 and your completed `TRACKER.md`; change the starter's `main` branch filter if
 your default branch has another name.
 
-The workflow validates active tracker rows when the tracker, installed checker,
-or workflow changes. It uses read-only repository permissions and makes no model
-calls. The commented `--check-cycle` step is available when you also want to
-require a complete cycle record. Inspect the actual acceptance-check receipts
-separately; the workflow validates the supplied record.
+The workflow runs row validation and every gate on each pull request, on pushes
+to `main`, and once a day on a schedule. It has no path filter, so you can make
+"A+ Loop gates" a required status check. It uses read-only repository
+permissions and makes no model calls. The commented `--check-cycle` step is
+available when you also want to require a complete cycle record.
 
 ## How the loop works
 
@@ -163,12 +191,13 @@ tool: it does not bring users, revenue, or sales.
 | Check | What it establishes | What it does not establish |
 | --- | --- | --- |
 | `--strict` | Active rows have valid grades, supplied evidence, next actions, and any requested revenue-stage checks. | That the supplied evidence is authentic. |
+| `--run-checks` | Each active row's Check command exited 0, its Freshness source was within its limit, and any `agents:` rule still exists, at run time. | That the command tests the right thing, or that the timestamp is written honestly. |
 | `--check-cycle` | The latest selected improvement and outcome log contain the required information. | That the acceptance check ran or the reported verdict is true. |
 | The acceptance check you actually run | The observed behavior under its stated conditions. | Broader business impact or causality without separate evidence. |
 
 A complete cycle may report `failed`, `blocked`, or `unknown`. Completeness
-is distinct from success. The checker does not execute commands stored in a
-record or fetch evidence URLs. [Exact contract and exit codes](docs/CYCLE_RECORD.md).
+is distinct from success. Without `--run-checks` the checker executes nothing
+stored in a record and fetches no evidence URLs. [Exact contract and exit codes](docs/CYCLE_RECORD.md).
 
 ```sh
 # Latest snapshot, including warnings.
