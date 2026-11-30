@@ -7,14 +7,14 @@ Rubric / comparison: [criteria and relevant baseline]
 Revenue stage, if applicable: [zero / first-dollar / recurring / target / unknown]
 Revenue evidence, if applicable: [dated private receipt; redact before sharing]
 
-Start with three relevant active lines. Empty grades mean unassessed, not zero.
-Add rows when they help a decision. See [RUBRIC.md](RUBRIC.md).
+Start with one relevant active row. Fill the row below for your own outcome;
+add others only when they help a decision. Empty grades mean unassessed, not
+zero. Choose a category when relevant; revenue-stage checks require one.
+See [RUBRIC.md](RUBRIC.md).
 
 | # | Item | Grade | Evidence (source + date + observation) | Next move | Category | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Product: first successful use | | | | product | active |
-| 2 | Distribution: relevant people trying it | | | | distribution | active |
-| 3 | Operator: verified useful output | | | | operator | active |
+| 1 | [one relevant item] | | | | | active |
 
 See [the completeness contract](docs/CYCLE_RECORD.md) for the fields checked
 by `--check-cycle`. A complete record is separate from a verified outcome.

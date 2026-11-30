@@ -53,10 +53,11 @@ The tools continue to work independently of the original clone. Continue with
 
 ## 3. Choose one outcome and record the baseline
 
-**One relevant active row is enough for a first cycle.** Replace the starter
-item names and remove inapplicable, unused template rows; an internal code
-improvement does not need a distribution row. Preserve real earlier
-observations when updating an existing tracker. For each relevant row,
+**A new tracker starts with one relevant active row.** Fill it for your outcome
+and add others only when they help a decision. If an existing tracker has
+unused template rows, remove those that do not apply; preserve real earlier
+observations. An internal code improvement does not need a distribution row.
+For each relevant row,
 supply an assessed grade or mark it unknown, identify the source and
 observation time, and name the next action.
 An unknown grade is excluded from the average and warns under strict checks.

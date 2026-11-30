@@ -92,8 +92,8 @@ python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
 python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json
 ```
 
-A blank template intentionally fails completeness checks. One relevant active
-row is enough; replace or remove inapplicable starter rows. Follow the
+A blank template intentionally fails completeness checks. A new tracker starts
+with one active row; fill it for your outcome and add others only when useful. Follow the
 [first-cycle walkthrough](docs/FIRST_RUN.md), or open
 `tools/aplus-loop/GETTING_STARTED.md` in the installed project for the steps
 and a clearly fictional one-row example. See also the
