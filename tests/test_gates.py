@@ -78,6 +78,27 @@ class GateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("timed out", report["gates"][0]["detail"])
 
+    def test_timeout_stops_child_processes(self):
+        if sys.platform == "win32":
+            self.skipTest("process groups are POSIX-only")
+        child = "import time; time.sleep(2); open('late.txt', 'w').write('x')"
+        parent = "import subprocess, sys, time; subprocess.Popen([sys.executable, '-c', {!r}]); time.sleep(10)".format(child)
+        result, report = self.gates([row(1, "`{} -c \"{}\"`".format(PY, parent.replace('"', '\\"')))],
+                                    "--check-timeout", "1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("timed out", report["gates"][0]["detail"])
+        import time
+        time.sleep(2.5)
+        self.assertFalse((self.root / "late.txt").exists(), "a child of a timed-out gate kept running")
+
+    def test_diff_and_run_checks_together(self):
+        two = HEADER + row(1, "`{} -c \"pass\"`".format(PY)) + "\n" + HEADER + row(1, "`{} -c \"pass\"`".format(PY))
+        (self.root / "TRACKER.md").write_text(two, encoding="utf-8")
+        result = subprocess.run([sys.executable, str(SCRIPT), "TRACKER.md", "--diff", "--run-checks", "--json"],
+                                cwd=str(self.root), capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(json.loads(result.stdout)["gates"][0]["passed"])
+
     def test_no_shell_interpretation(self):
         result, report = self.gates([row(1, "`{} -c \"import sys; sys.exit(0)\" ; false`".format(PY))])
         self.assertEqual(result.returncode, 0, "';' must be an argument, not a shell separator")

@@ -11,8 +11,10 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -631,19 +633,37 @@ def resolve_agents(spec, agents_path):
 
 
 def run_command(command, root, timeout):
+    """Run one gate command in its own process group; on timeout, stop the whole group."""
     started = time.monotonic()
+    isolate = ({"start_new_session": True} if os.name == "posix"
+               else {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)})
     try:
-        result = subprocess.run(shlex.split(command), cwd=str(root), capture_output=True, text=True,
-                                timeout=timeout, check=False, stdin=subprocess.DEVNULL)
+        process = subprocess.Popen(shlex.split(command), cwd=str(root), stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, **isolate)
     except FileNotFoundError as error:
         return False, "command not found: {}".format(error.filename or command), None, time.monotonic() - started
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
+        stop_group(process)
+        process.communicate()
         return False, "timed out after {}s".format(timeout), None, time.monotonic() - started
-    output = (result.stdout or "") + (result.stderr or "")
-    detail = "exit {}".format(result.returncode)
-    if result.returncode != 0 and output.strip():
+    output = (stdout or "") + (stderr or "")
+    detail = "exit {}".format(process.returncode)
+    if process.returncode != 0 and output.strip():
         detail += ": " + output.strip()[-OUTPUT_TAIL:]
-    return result.returncode == 0, detail, result.returncode, time.monotonic() - started
+    return process.returncode == 0, detail, process.returncode, time.monotonic() - started
+
+
+def stop_group(process):
+    """Kill a timed-out command and every process it started (POSIX process group)."""
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except (ProcessLookupError, PermissionError):
+            pass
+    process.kill()
 
 
 def run_gates(rows, root, now, timeout, agents_path):
@@ -1074,6 +1094,7 @@ def main(argv=None):
                 raise
             # A missing/invalid baseline remains an incomplete standalone cycle.
             report = {"warnings": [], "revenue_stage": None, "limitations": []}
+        latest_rows = report.get("rows")
         if args.diff:
             diff = diff_snapshots(text)
             diff.update(warnings=report["warnings"], revenue_stage=report["revenue_stage"],
@@ -1081,11 +1102,11 @@ def main(argv=None):
             report = diff
         gates = None
         if args.run_checks:
-            if "rows" not in report:
+            if latest_rows is None:
                 raise ValueError("--run-checks needs a valid tracker table")
             now = args.now or datetime.now(timezone.utc)
             agents = args.agents if args.agents is not None else args.root / "AGENTS.md"
-            gates = run_gates(report["rows"], args.root, now, args.check_timeout, agents)
+            gates = run_gates(latest_rows, args.root, now, args.check_timeout, agents)
             report["gates"] = gates
             report["evaluated_at"] = now.isoformat()
             report["limitations"] = list(report["limitations"]) + [GATE_LIMITATION]
