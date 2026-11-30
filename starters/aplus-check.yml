@@ -4,21 +4,21 @@ name: A+ Loop tracker check
 # Copy this file to .github/workflows/aplus-check.yml in that project.
 # Commit TRACKER.md and the installed tools/aplus-loop/battery.py.
 #
-# What runs:
+# What runs by default:
 # - Every pull request and every push to the default branch: row validation
-#   plus each active row's gates (Check commands, Freshness limits, agents:
-#   rules read from your AGENTS.md). There is deliberately no paths filter, so
-#   the job reports on every PR and can be made a required status check
-#   (Settings > Rules or Branch protection > require "A+ Loop gates").
-# - Daily on a schedule: the same gates against the default branch, so a data
-#   refresh that silently stops is caught the same day. GitHub notifies the
-#   person who last edited the schedule when a scheduled run fails.
+#   only (`--strict`). It reads TRACKER.md and runs no command from it. There
+#   is deliberately no paths filter, so the job reports on every PR and can be
+#   made a required status check (require "A+ Loop gates").
+# - Daily on a schedule: the same validation against the default branch.
 #
-# Gate commands run with this job's permissions. Keep `contents: read` and
-# never switch the trigger to pull_request_target: a PR can edit TRACKER.md,
-# and that would run its commands with a write token.
-# A passing run shows the commands exited 0 and the sources were fresh at run
-# time; it does not prove the commands test the right thing.
+# Gates are OFF by default. A row's Check command and the json:/git: Freshness
+# limits run only if you uncomment `--run-checks` below. That executes whatever
+# command a tracker row names, with this job's permissions, including a command
+# added in a pull request. Turn it on only if you review TRACKER.md changes like
+# code, keep `contents: read`, and never use pull_request_target.
+# A passing run shows the record is well formed (and, with gates on, that the
+# commands exited 0 and sources were fresh at run time); it does not prove the
+# evidence is true or that the commands test the right thing.
 on:
   pull_request:
   push:
@@ -48,8 +48,11 @@ jobs:
           python-version: "3.12"
       # Install whatever your Check commands need here (for example
       # `pip install -r requirements.txt`).
-      - name: Validate rows and run gates
-        run: python tools/aplus-loop/battery.py TRACKER.md --strict --run-checks
+      - name: Validate rows
+        run: python tools/aplus-loop/battery.py TRACKER.md --strict
+      # Opt in to gates (see docs/GATES.md). This runs the commands in the tracker.
+      # - name: Run gates
+      #   run: python tools/aplus-loop/battery.py TRACKER.md --strict --run-checks
       # Opt in once you record full cycles; this fails any run with an incomplete cycle record.
       # - name: Require a complete cycle record
       #   run: python tools/aplus-loop/battery.py TRACKER.md --check-cycle --strict
