@@ -161,6 +161,14 @@ Use one claim for an ordinary status check. Review the full scorecard weekly.
 The tracker indexes evidence; the relevant test artifact or external system
 remains authoritative for the underlying facts.
 
+**Audit first.** Before you grade or change anything, check the claim against its
+primary source and label it verified, reported, or expected
+([prompt](prompts/verify-claim.md)). That step is what catches stale or wrong
+data. The checker is secondary: `--strict` mostly confirms fields are filled and
+well formed, and it does not check that the evidence is true.
+A+ Loop is a scorecard and a discipline for recording evidence, not a growth
+tool: it does not bring users, revenue, or sales.
+
 ## What a passing check means
 
 | Check | What it establishes | What it does not establish |
@@ -216,6 +224,8 @@ installer above, or use the standalone prompts with your existing tools:
   with a vendored pre-fix checker, a runnable check in both directions, and stated limits.
 - **Fictional operating cycle:** [synthetic cycle](example/synthetic-cycle/CYCLE.md).
   Its observations are explicitly invented teaching data, not user outcomes.
+- **Non-code metric:** [reply-time cycle](example/reply-time/TRACKER.md), a complete
+  baseline, one change, re-measure record for "hours to first reply". Invented teaching data.
 - **Synthetic examples:** [small demo](example/DEMO.md) and
   [worked tracker](example/TRACKER.md). Their observations are fictional.
 - **Start your own:** [tracker template](TRACKER.template.md),
@@ -250,6 +260,6 @@ python3 -m unittest discover -s tests -v
 
 ## Pair it with ThumbGate
 
-A+ Loop checks the claimed outcome after the work. [ThumbGate](https://thumbgate.ai/?utm_source=github&utm_medium=readme&utm_campaign=aplus-loop) checks an agent's commands before they run: a thumbs-down becomes a rule that blocks the same mistake next time.
+A+ Loop validates the record of a claimed outcome after the work (it does not verify the evidence itself). ThumbGate is by the same maintainer. [ThumbGate](https://thumbgate.ai/?utm_source=github&utm_medium=readme&utm_campaign=aplus-loop) checks an agent's commands before they run: a thumbs-down can become a rule that blocks the same mistake. The free tier limits captures and auto-promoted rules, so check its current limits.
 
 MIT licensed. Created by [Igor Ganapolsky](https://github.com/IgorGanapolsky).

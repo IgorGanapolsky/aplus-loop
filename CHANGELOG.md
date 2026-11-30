@@ -19,6 +19,9 @@ naming, not a release in the current v0.x sequence.
   `--fetched-categories`, `--max-age-days`, and `--allow-relayed` tune it.
 - Added a scheduled CI starter that runs the collectors with repository
   secrets and commits the log as the Actions bot, and an evidence guide.
+- Added `example/reply-time/`, a fictional complete cycle for a non-code metric
+  (hours to first reply to a lead). All data is invented teaching data. It passes
+  `--check-cycle --strict --diff --revenue-stage zero` and is checked in CI.
 
 ## v0.3.0 — 2026-11-30
 
