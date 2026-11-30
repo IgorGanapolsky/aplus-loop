@@ -124,3 +124,19 @@ All observations and artifact labels in this example are fictional teaching data
 - What remains unknown: Other environments, large inputs, Unicode edge cases, and usefulness to independent users have not been assessed in this example.
 - Next decision: End this illustrative cycle; retain the baseline and result.
 ```
+
+## When a check fails: keep it from happening again
+
+A failed or rejected cycle is a lesson about how the agent works. If you use
+[ThumbGate](https://thumbgate.ai/?utm_source=aplus-loop&utm_medium=installed-guide&utm_campaign=aplus-loop),
+record it as a thumbs-down so the same mistake is checked before the agent's
+next command runs:
+
+```sh
+npx thumbgate capture --feedback=down \
+  --context="Claimed: <the claim>. Check: <the acceptance check>" \
+  --what-went-wrong="<what the check showed>" \
+  --what-to-change="<the rule the agent should follow>"
+```
+
+This step is optional. The A+ Loop record stands on its own without it.
