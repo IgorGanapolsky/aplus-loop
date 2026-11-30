@@ -7,6 +7,10 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- The CI starter now validates rows only by default; `--run-checks` is a commented
+  opt-in. SECURITY.md, README, GATES, INSTALLED, the site and the evidence-runner
+  note now state that gates run tracker commands and that `collect.py` uses
+  credentials and the network. No feature was changed.
 - `battery.py --revenue-from-log` takes the revenue stage from the newest fetched
   `stripe.paid_charges` record in the evidence log, and exits 1 with status
   `contradicted` when `--revenue-stage` claims more than Stripe supports.
@@ -50,9 +54,10 @@ naming, not a release in the current v0.x sequence.
 - `agents:` checks read the command from the project's own AGENTS.md
   (`agents:#section-slug`, or a pinned `` agents:`command` ``) and fail when
   the rule is renamed, removed, or its command changes.
-- The GitHub Actions starter now runs gates on every pull request (no path
-  filter, so it can be a required check), on pushes to `main`, and daily on a
-  schedule, with full history for `git:` freshness.
+- The GitHub Actions starter runs on every pull request (no path filter, so it
+  can be a required check), on pushes to `main`, and daily on a schedule, with
+  full history for `git:` freshness. It validates rows only; running gates
+  (`--run-checks`) is a commented opt-in (see the entry above).
 - New guide `docs/GATES.md` (installed as `tools/aplus-loop/GATES.md`) and a
   synthetic `example/gates/` tracker.
 - Optional `Freshness` column (`source=...; as-of=YYYY-MM-DD; max-age-days=N`) and
