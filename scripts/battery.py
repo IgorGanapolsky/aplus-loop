@@ -363,7 +363,7 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
 TIMESTAMP = re.compile(
     r"(?<![\d-])(\d{4})-(\d{2})-(\d{2})"
     r"(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?(?![\d])")
-FACT_REF = re.compile(r"\bfact:([A-Za-z0-9_.-]+)")
+FACT_REF = re.compile(r"\bfact:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
 
 
 def parse_timestamp(value):

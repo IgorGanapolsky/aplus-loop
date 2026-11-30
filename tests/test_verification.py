@@ -97,6 +97,12 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(sorted(self.codes(report)), ["check_unknown", "fact_missing", "goal_unknown"])
 
+    def test_fact_reference_ignores_trailing_punctuation(self):
+        code, report = self.run_check("| 1 | A | 10 | see fact:a. Then fact:b, done | next | product | active |\n",
+                                      facts_doc=facts())
+        self.assertEqual(code, 0, report)
+        self.assertEqual([ref["fact"] for ref in report["verification"]["row_facts"]], ["a", "b"])
+
     def test_stale_facts_fail_with_age_limit(self):
         code, report = self.run_check("| 1 | A | 10 | fact:a 2026-11-30T17:00Z | next | product | active |\n",
                                       ["--max-age-hours", "24"], facts(generated_at="2026-11-28T00:00:00Z"))
