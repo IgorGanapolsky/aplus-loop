@@ -7,6 +7,12 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+No unreleased changes recorded.
+
+## v0.3.0 — 2026-11-30
+
+[Published release](https://github.com/IgorGanapolsky/aplus-loop/releases/tag/v0.3.0)
+
 - Fresh-project trackers now start with one neutral active row. The README
   and installed guides match that default; additional rows are optional.
 - Optional `capture_check.py` records an explicitly supplied command's output,
@@ -19,6 +25,11 @@ naming, not a release in the current v0.x sequence.
   repository and verifiable claims. They do not publish or start a schedule.
 - README positioning now distinguishes an execution loop, an actual acceptance
   check, and record validation without claiming the validator authenticates outcomes.
+- Added an optional GitHub Actions starter that matches the installed checker
+  path and covers tracker, checker, and workflow changes. The README documents
+  setup in an adopter's project. Strict row validation is the default; complete-cycle
+  validation is optional. It validates supplied records and does not execute
+  acceptance checks.
 
 ## v0.2.3 — 2026-11-29
 
