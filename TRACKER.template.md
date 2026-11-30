@@ -12,6 +12,8 @@ add others only when they help a decision. Empty grades mean unassessed, not
 zero. Choose a category when relevant; revenue-stage checks require one.
 See [RUBRIC.md](RUBRIC.md).
 
+Copy this file to your project-root TRACKER.md, or edit the TRACKER.md the installer created. One completed active row is enough to start.
+
 | # | Item | Grade | Evidence (source + date + observation) | Next move | Category | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | [one relevant item] | | | | | active |
@@ -42,4 +44,3 @@ by `--check-cycle`. A complete record is separate from a verified outcome.
 Append a new dated tracker table for the next full re-grade. Keep earlier
 snapshots. Sanitize private records and obtain the necessary permission before
 publishing; this template does not grant disclosure or outreach authority.
-
