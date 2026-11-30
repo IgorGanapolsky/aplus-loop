@@ -1,10 +1,21 @@
 #!/usr/bin/env python3
-"""Validate and summarize the latest A+ Loop Markdown snapshot. Python 3.8+, stdlib only."""
+"""Validate and summarize the latest A+ Loop Markdown snapshot. Python 3.8+, stdlib only.
+
+Optional Check and Freshness columns declare gates. A Freshness cell either
+declares a date (source=...; as-of=...; max-age-days=N, checked offline under
+--strict) or names a source to read (json:PATH#key <= 7d, git:PATH <= 36h).
+Check commands and json:/git: freshness run only with --run-checks.
+"""
 
 import argparse
+import datetime
+import hashlib
 import json
 import re
+import shlex
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -17,6 +28,46 @@ LIMITATIONS = [
     "Scores are supplied judgments; one score point is not a measured 1% improvement.",
     "Revenue caps require --revenue-stage and explicit row categories; they are not inferred from item names.",
 ]
+EVIDENCE_LIMITATION = ("Fetched values are checked against the collector log's hashes. That proves the tracker matches "
+                       "the log, not who wrote the log; run collect.py where agents cannot write (for example CI "
+                       "with secrets) for independent evidence.")
+TOKEN = re.compile(r"auto:([A-Za-z0-9_.\-]+)=([^\s@|]+)@([0-9a-f]{12})(?![0-9a-f])")
+
+
+def _evidence_value(value):
+    """Same spelling as collect.format_value."""
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else "{:.2f}".format(value)
+
+
+def _evidence_id(record):
+    body = {key: value for key, value in record.items() if key != "id"}
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def load_evidence_log(path):
+    """Read collect.py's JSONL log; refuse any record whose id no longer matches its contents."""
+    records = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            raise ValueError("evidence log line {}: not JSON".format(number))
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or record["id"] != _evidence_id(record):
+            raise ValueError("evidence log line {}: record id does not match its contents; "
+                             "it was edited after collection".format(number))
+        try:
+            record["_fetched"] = datetime.datetime.strptime(record["fetched_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=datetime.timezone.utc)
+            _evidence_value(record["value"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("evidence log line {}: missing fetched_at or numeric value".format(number))
+        records[record["id"][:12]] = record
+    return records
+GATE_LIMITATION = ("A passing gate shows the named command exited 0 or the named source was within its age limit "
+                   "at run time; it does not show the command tests the right thing.")
 
 
 def cells(line):
@@ -44,6 +95,10 @@ def columns(header):
             key = "next_action"
         elif name in ("category", "status"):
             key = name
+        elif name.startswith("check"):
+            key = "check"
+        elif name.startswith("fresh") or name == "max age":
+            key = "freshness"
         else:
             continue
         if key in result:
@@ -133,9 +188,13 @@ def parse_rows(selected, index, total):
         row["category"] = None if category in UNKNOWN else category
         if row["category"] is not None and row["category"] not in CATEGORIES:
             raise ValueError("line {}: category must be one of {}".format(number, ", ".join(CATEGORIES)))
+        row["freshness"] = row.get("freshness", "")
         row["evidence"] = row.get("evidence", "")
         row["next_action"] = row.get("next_action", "")
+        row["check"] = row.get("check", "")
         row["line"] = number
+        if row["status"] == "active":
+            gate_specs(row)  # Reject malformed gate syntax before anything runs.
         rows.append(row)
     if not rows:
         raise ValueError("line {}: tracker table has no rows".format(selected["header_line"]))
@@ -318,8 +377,312 @@ def is_placeholder(value):
             or bool(re.fullmatch(r"<[^>]+>|\[[^]]+\]", normalized)))
 
 
-def summarize(text, ceiling=19, top=5, revenue_stage=None):
+def parse_freshness(value):
+    """Parse an optional 'source=...; as-of=YYYY-MM-DD; max-age-days=N' cell.
+
+    Returns (None, None) when the cell is empty (no gate), (gate, None) when
+    valid, or (None, message) when malformed. Offline: no network, no clock reads.
+    """
+    if value.strip().lower() in UNKNOWN:
+        return None, None
+    fields = {}
+    for part in value.split(";"):
+        key, equals, text = part.partition("=")
+        if not equals:
+            return None, "freshness cell must use 'source=...; as-of=YYYY-MM-DD; max-age-days=N'"
+        fields[key.strip().lower()] = text.strip()
+    unknown = sorted(set(fields) - {"source", "as-of", "max-age-days"})
+    if unknown:
+        return None, "unknown freshness field: " + ", ".join(unknown)
+    if not fields.get("source"):
+        return None, "freshness needs a source"
+    try:
+        as_of = datetime.date.fromisoformat(fields.get("as-of", ""))
+    except ValueError:
+        return None, "freshness as-of must be an ISO date (YYYY-MM-DD)"
+    if not re.fullmatch(r"\d+", fields.get("max-age-days", "")) or int(fields["max-age-days"]) < 1:
+        return None, "freshness max-age-days must be a positive integer"
+    return {"source": fields["source"], "as_of": as_of, "max_age_days": int(fields["max-age-days"])}, None
+
+
+# ---------------------------------------------------------------------------
+# Gates: executable evidence (Check column) and freshness (Freshness column).
+# Specs are always parsed and validated; nothing executes without --run-checks.
+# ---------------------------------------------------------------------------
+
+AGE_UNITS = {"m": 60, "h": 3600, "d": 86400, "w": 604800}
+RUNNERS = {"python", "python3", "pytest", "node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "make",
+           "bash", "sh", "go", "cargo", "uv", "ruff", "tox", "nox", "curl"}
+OUTPUT_TAIL = 2000
+FUTURE_SKEW = 3600
+
+
+def _unquote(value):
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] == "`":
+        value = value.strip("`").strip()
+    return value
+
+
+def gate_specs(row):
+    """Return the row's parsed gates; raise ValueError on malformed syntax."""
+    gates = []
+    check = row.get("check", "").strip()
+    if check and not is_placeholder(check):
+        if check.lower().startswith("agents:"):
+            target = _unquote(check[len("agents:"):])
+            if not target:
+                raise ValueError("line {}: 'agents:' check names no AGENTS.md section or command".format(row["line"]))
+            gates.append({"kind": "agents", "spec": target})
+        else:
+            command = _unquote(check)
+            try:
+                argv = shlex.split(command)
+            except ValueError as error:
+                raise ValueError("line {}: check command cannot be parsed: {}".format(row["line"], error))
+            if not argv:
+                raise ValueError("line {}: check command is empty".format(row["line"]))
+            gates.append({"kind": "check", "spec": command})
+    fresh = row.get("freshness", "").strip()
+    if is_freshness_gate(fresh):
+        gates.append(dict(parse_freshness_gate(_unquote(fresh), row["line"]), kind="freshness", spec=_unquote(fresh)))
+    return gates
+
+
+def is_freshness_gate(value):
+    """True for a json:/git: freshness cell; other cells use the declared as-of format."""
+    return bool(re.match(r"(json|git):", _unquote(value)))
+
+
+def parse_freshness_gate(spec, line):
+    match = re.fullmatch(r"(json|git):(.+?)\s*<=\s*(\d+)\s*([mhdw])", spec.strip())
+    if not match:
+        raise ValueError("line {}: freshness must look like 'json:PATH#key.path <= 7d' or 'git:PATH <= 36h' "
+                         "(units m, h, d, w)".format(line))
+    source, target, amount, unit = match.groups()
+    max_age = int(amount) * AGE_UNITS[unit]
+    if max_age < 1:
+        raise ValueError("line {}: freshness limit must be positive".format(line))
+    if source == "json":
+        path, hash_mark, key = target.partition("#")
+        if not hash_mark or not path.strip() or not key.strip():
+            raise ValueError("line {}: json freshness needs PATH#key (for example data.json#generated_at)".format(line))
+        return {"source": "json", "path": path.strip(), "key": key.strip(), "max_age_seconds": max_age,
+                "limit": amount + unit}
+    return {"source": "git", "path": target.strip(), "key": None, "max_age_seconds": max_age, "limit": amount + unit}
+
+
+def parse_timestamp(value):
+    """Parse an ISO 8601 date or date-time; a bare date counts as 00:00 UTC."""
+    if not isinstance(value, str):
+        raise ValueError("timestamp must be a string, found {}".format(type(value).__name__))
+    text = value.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        text += "T00:00:00+00:00"
+    text = re.sub(r"[Zz]$", "+00:00", text)
+    text = re.sub(r"(\.\d{6})\d+", r"\1", text)  # Python 3.8 accepts at most microseconds.
+    text = re.sub(r"\.(\d{1,5})(?=[+-]|$)", lambda m: "." + m.group(1).ljust(6, "0"), text)
+    try:
+        parsed = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        raise ValueError("not an ISO 8601 timestamp: {!r}".format(value))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed
+
+
+def human_age(seconds):
+    if abs(seconds) >= 86400:
+        return "{:.1f} days".format(seconds / 86400)
+    if abs(seconds) >= 3600:
+        return "{:.1f} hours".format(seconds / 3600)
+    return "{:.0f} minutes".format(seconds / 60)
+
+
+def _inside(root, relative):
+    path = (root / relative).resolve()
+    if path != root.resolve() and root.resolve() not in path.parents:
+        raise ValueError("path escapes the project root: {}".format(relative))
+    return path
+
+
+def freshness_time(gate, root):
+    if gate["source"] == "json":
+        path = _inside(root, gate["path"])
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        value = data
+        for part in gate["key"].split("."):
+            if isinstance(value, dict) and part in value:
+                value = value[part]
+            elif isinstance(value, list) and re.fullmatch(r"\d+", part) and int(part) < len(value):
+                value = value[int(part)]
+            else:
+                raise ValueError("{} has no key {!r}".format(gate["path"], gate["key"]))
+        return parse_timestamp(value), "{}#{} = {}".format(gate["path"], gate["key"], value)
+    _inside(root, gate["path"])
+    shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], cwd=str(root),
+                             capture_output=True, text=True, check=False)
+    if shallow.returncode != 0:
+        raise ValueError("not a git repository: {}".format(root))
+    if shallow.stdout.strip() == "true":
+        raise ValueError("shallow clone: the last commit time of a path is unreliable; "
+                         "use full history (actions/checkout fetch-depth: 0)")
+    result = subprocess.run(["git", "log", "-1", "--format=%cI", "--", gate["path"]], cwd=str(root),
+                            capture_output=True, text=True, check=False)
+    stamp = result.stdout.strip()
+    if result.returncode != 0 or not stamp:
+        raise ValueError("no commit touches {}".format(gate["path"]))
+    return parse_timestamp(stamp), "last commit touching {} at {}".format(gate["path"], stamp)
+
+
+def github_slug(heading):
+    slug = re.sub(r"[^\w\- ]", "", heading.strip().lower())
+    return slug.replace(" ", "-")
+
+
+def agents_sections(text):
+    """Map heading slug -> (heading text, section body incl. subsections, level) for an AGENTS.md file."""
+    sections = {}
+    matches = list(re.finditer(r"^(#{1,6})\s+(.+?)\s*#*\s*$", text, re.M))
+    for index, match in enumerate(matches):
+        level = len(match.group(1))
+        end = len(text)
+        for later in matches[index + 1:]:
+            if len(later.group(1)) <= level:
+                end = later.start()
+                break
+        sections.setdefault(github_slug(match.group(2)), (match.group(2), text[match.end():end], level))
+    return sections
+
+
+def code_spans(text):
+    spans = [span.strip() for span in re.findall(r"(?<!`)`([^`\n]+)`(?!`)", text)]
+    spans += [line.strip() for block in re.findall(r"^```[^\n]*\n(.*?)^```", text, re.M | re.S)
+              for line in block.splitlines() if line.strip() and not line.strip().startswith("#")]
+    return spans
+
+
+def runnable(command):
+    try:
+        argv = shlex.split(command)
+    except ValueError:
+        return False
+    if not argv:
+        return False
+    first = argv[0]
+    if not first.startswith("./"):
+        first = Path(first).name
+    if "=" in first and not first.startswith("./"):
+        return False
+    return first in RUNNERS or first.startswith("./") or bool(re.fullmatch(r"python3\.\d+", first))
+
+
+def resolve_agents(spec, agents_path):
+    """Resolve an agents: gate to (command, section heading) from the repo's own AGENTS.md."""
+    if agents_path is None or not agents_path.is_file():
+        raise ValueError("AGENTS.md not found at {}; pass --agents PATH".format(agents_path))
+    text = agents_path.read_text(encoding="utf-8-sig")
+    sections = agents_sections(text)
+    if spec.startswith("#"):
+        slug = github_slug(spec[1:])
+        if slug not in sections:
+            raise ValueError("{} has no section #{} (the rule was renamed or removed)".format(agents_path.name, slug))
+        heading, body, _ = sections[slug]
+        commands = []
+        for span in code_spans(body):
+            if runnable(span) and span not in commands:
+                commands.append(span)
+        if len(commands) != 1:
+            raise ValueError("{} section '{}' names {} runnable commands{}; pin one with agents:`<command>`".format(
+                agents_path.name, heading, len(commands), (": " + "; ".join(commands)) if commands else ""))
+        return commands[0], heading
+    owners = [(level, heading) for heading, body, level in sections.values() if spec in code_spans(body)]
+    if owners:
+        return spec, max(owners)[1]  # The most specific (deepest) section that names it.
+    if spec in code_spans(text):
+        return spec, "(preamble)"
+    raise ValueError("{} no longer names `{}`; update the tracker or the rule".format(agents_path.name, spec))
+
+
+def run_command(command, root, timeout):
+    started = time.monotonic()
+    try:
+        result = subprocess.run(shlex.split(command), cwd=str(root), capture_output=True, text=True,
+                                timeout=timeout, check=False, stdin=subprocess.DEVNULL)
+    except FileNotFoundError as error:
+        return False, "command not found: {}".format(error.filename or command), None, time.monotonic() - started
+    except subprocess.TimeoutExpired:
+        return False, "timed out after {}s".format(timeout), None, time.monotonic() - started
+    output = (result.stdout or "") + (result.stderr or "")
+    detail = "exit {}".format(result.returncode)
+    if result.returncode != 0 and output.strip():
+        detail += ": " + output.strip()[-OUTPUT_TAIL:]
+    return result.returncode == 0, detail, result.returncode, time.monotonic() - started
+
+
+def run_gates(rows, root, now, timeout, agents_path):
+    results = []
+    for row in rows:
+        if row["status"] != "active":
+            continue
+        for gate in gate_specs(row):
+            entry = {"row_id": row["id"], "item": row["item"], "line": row["line"],
+                     "kind": gate["kind"], "spec": gate["spec"]}
+            try:
+                if gate["kind"] == "freshness":
+                    stamp, source = freshness_time(gate, root)
+                    age = (now - stamp).total_seconds()
+                    entry.update(observed=stamp.isoformat(), age_seconds=round(age), max_age_seconds=gate["max_age_seconds"])
+                    if age < -FUTURE_SKEW:
+                        entry.update(passed=False, detail="{} is in the future".format(source))
+                    elif age > gate["max_age_seconds"]:
+                        entry.update(passed=False, detail="STALE: {} is {} old; limit {}".format(
+                            source, human_age(age), gate["limit"]))
+                    else:
+                        entry.update(passed=True, detail="{} is {} old; limit {}".format(
+                            source, human_age(max(age, 0)), gate["limit"]))
+                else:
+                    command = gate["spec"]
+                    if gate["kind"] == "agents":
+                        command, heading = resolve_agents(gate["spec"], agents_path)
+                        entry.update(command=command, rule_source="{} § {}".format(agents_path.name, heading))
+                    passed, detail, code, seconds = run_command(command, root, timeout)
+                    entry.update(passed=passed, detail=detail, exit_code=code, seconds=round(seconds, 2))
+            except (OSError, ValueError) as error:
+                entry.update(passed=False, detail=str(error))
+            results.append(entry)
+    return results
+
+
+def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days, allow_relayed, now, warn):
+    """Return True when the row cites at least one fresh, matching, fetched value."""
+    tokens = TOKEN.findall(row["evidence"])
+    required = require_fetched and (fetched_categories is None or row["category"] in fetched_categories)
+    fetched = False
+    for metric, value, short in tokens:
+        record = evidence.get(short)
+        label = "auto:{}={}@{}".format(metric, value, short)
+        if record is None:
+            warn(row, "evidence_not_in_log", "{} is not in the evidence log".format(label))
+        elif record.get("metric") != metric or _evidence_value(record["value"]) != value:
+            warn(row, "evidence_mismatch", "{} does not match the log ({}={})".format(
+                label, record.get("metric"), _evidence_value(record["value"])))
+        elif now - record["_fetched"] > datetime.timedelta(days=max_age_days):
+            warn(row, "stale_evidence", "{} was fetched {} days ago; the limit is {}".format(
+                label, (now - record["_fetched"]).days, max_age_days))
+        elif required and record.get("kind") != "api" and not allow_relayed:
+            warn(row, "relayed_evidence", "{} was relayed by an agent, not fetched from the source".format(label))
+        else:
+            fetched = True
+    if required and not tokens:
+        warn(row, "hand_typed_evidence", "evidence has no fetched value; run collect.py and cite its auto: token")
+    return fetched
+
+
+def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None, evidence=None, require_fetched=False,
+              fetched_categories=None, max_age_days=7, allow_relayed=False, now=None):
     rows, snapshot = parse_tracker(text)
+    today = today or datetime.date.today()
     active = [row for row in rows if row["status"] == "active"]
     graded = [row for row in active if row["grade"] is not None]
     warnings = []
@@ -327,13 +690,28 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
     def warn(row, code, message):
         warnings.append({"row_id": row["id"], "line": row["line"], "code": code, "message": message})
 
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    fetched_rows = 0
     for row in active:
+        if evidence is not None:
+            fetched_rows += check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days,
+                                           allow_relayed, now, warn)
         if row["grade"] is None:
             warn(row, "missing_grade", "active item is ungraded; it is excluded from the average")
         if is_placeholder(row["evidence"]):
             warn(row, "missing_evidence", "active item needs evidence; empty or placeholder text is insufficient")
         if is_placeholder(row["next_action"]):
             warn(row, "missing_next_action", "active item needs a next action")
+        gate, problem = (None, None) if is_freshness_gate(row["freshness"]) else parse_freshness(row["freshness"])
+        if problem:
+            warn(row, "bad_freshness", problem)
+        elif gate is not None:
+            age = (today - gate["as_of"]).days
+            if age < 0:
+                warn(row, "bad_freshness", "freshness as-of date {} is in the future".format(gate["as_of"]))
+            elif age > gate["max_age_days"]:
+                warn(row, "stale_data", "{} is {} days old (as of {}); the declared maximum is {} days".format(
+                    gate["source"], age, gate["as_of"], gate["max_age_days"]))
         if revenue_stage is not None:
             category = row["category"]
             if category is None:
@@ -352,10 +730,15 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
         "low_score_threshold": ceiling,
         "low_scored_active_rows": sum(row["grade"] <= ceiling for row in graded),
         "status_counts": {status: sum(row["status"] == status for row in rows) for status in STATUSES},
+        "gates_declared": sum(len(gate_specs(row)) for row in active),
     }
+    if evidence is not None:
+        summary["fetched_evidence_rows"] = fetched_rows
+        summary["evidence_log_records"] = len(evidence)
     return {"selected_snapshot": snapshot, "rows": rows, "summary": summary,
             "candidates": sorted(graded, key=lambda row: (row["grade"], row["id"]))[:top],
-            "revenue_stage": revenue_stage, "warnings": warnings, "limitations": LIMITATIONS}
+            "revenue_stage": revenue_stage, "warnings": warnings,
+            "limitations": LIMITATIONS + ([EVIDENCE_LIMITATION] if evidence is not None else [])}
 
 
 def score_threshold(value):
@@ -378,6 +761,30 @@ def positive_integer(value):
     return result
 
 
+def date_argument(value):
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be an ISO date (YYYY-MM-DD)")
+
+
+def print_gates(gates):
+    passed = sum(gate["passed"] for gate in gates)
+    print("gates:        {} of {} passed".format(passed, len(gates)))
+    for gate in gates:
+        label = gate["kind"] if gate["kind"] != "agents" else "agents ({})".format(gate.get("rule_source", "AGENTS.md"))
+        detail = gate["detail"].replace("\n", "\n                ")
+        print("  {} [row {}] {} {}: {}".format("PASS" if gate["passed"] else "FAIL", gate["row_id"], label,
+                                              gate.get("command", gate["spec"]), detail))
+
+
+def iso_now(value):
+    try:
+        return parse_timestamp(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog="Exit codes: 0 report, 1 incomplete cycle or strict row warnings, 2 input/usage error.")
     parser.add_argument("tracker", type=Path, help="Markdown tracker to read; the last recognized snapshot is selected")
@@ -387,15 +794,36 @@ def main(argv=None):
     parser.add_argument("--strict", action="store_true", help="return exit 1 if active items have validation warnings")
     parser.add_argument("--diff", action="store_true", help="compare the last two snapshots instead of summarizing the latest")
     parser.add_argument("--check-cycle", action="store_true", help="check whether the tracker records a complete cycle (outcome, baseline, one change, acceptance check, outcome log with verdict); exit 1 when incomplete")
+    parser.add_argument("--evidence-log", type=Path, metavar="PATH", help="collect.py JSONL log; check every auto: token in evidence cells against it")
+    parser.add_argument("--require-fetched", action="store_true", help="warn on active rows whose evidence cites no fetched auto: value (needs --evidence-log)")
+    parser.add_argument("--fetched-categories", metavar="LIST", help="comma-separated categories that need fetched evidence (default: all)")
+    parser.add_argument("--max-age-days", type=positive_integer, default=7, metavar="N", help="fetched values older than N days are stale (default: 7)")
+    parser.add_argument("--allow-relayed", action="store_true", help="accept values an agent relayed with collect.py relay as fetched")
+    parser.add_argument("--today", type=date_argument, metavar="YYYY-MM-DD", help="date used for freshness checks (default: today's local date); makes a check repeatable")
+    parser.add_argument("--run-checks", action="store_true", help="execute each active row's Check command and evaluate its json:/git: Freshness limit; exit 1 if any gate fails. Commands run with your permissions, without a shell")
+    parser.add_argument("--root", type=Path, default=Path("."), metavar="DIR", help="project root for gate commands and paths (default: current directory)")
+    parser.add_argument("--agents", type=Path, metavar="PATH", help="AGENTS.md used by agents: checks (default: ROOT/AGENTS.md)")
+    parser.add_argument("--check-timeout", type=positive_integer, default=300, metavar="SECONDS", help="per-command timeout for --run-checks (default: 300)")
+    parser.add_argument("--now", type=iso_now, metavar="ISO", help="evaluate json:/git: freshness at this ISO 8601 time instead of the clock (for reproducible checks)")
     parser.add_argument("--json", action="store_true", help="print a machine-readable report")
     args = parser.parse_args(argv)
+    if args.require_fetched and args.evidence_log is None:
+        parser.error("--require-fetched needs --evidence-log")
+    categories = None
+    if args.fetched_categories:
+        categories = {name.strip().lower() for name in args.fetched_categories.split(",") if name.strip()}
+        unknown = categories - set(CATEGORIES)
+        if unknown:
+            parser.error("--fetched-categories: unknown {}".format(", ".join(sorted(unknown))))
     try:
         text = args.tracker.read_text(encoding="utf-8-sig")
+        evidence = load_evidence_log(args.evidence_log) if args.evidence_log else None
         result = check_cycle(text) if args.check_cycle else None
         try:
-            report = summarize(text, args.ceiling, args.top, args.revenue_stage)
+            report = summarize(text, args.ceiling, args.top, args.revenue_stage, args.today, evidence,
+                               args.require_fetched, categories, args.max_age_days, args.allow_relayed)
         except ValueError:
-            if result is None or args.strict or args.revenue_stage is not None or args.diff:
+            if result is None or args.strict or args.revenue_stage is not None or args.diff or evidence is not None:
                 raise
             # A missing/invalid baseline remains an incomplete standalone cycle.
             report = {"warnings": [], "revenue_stage": None, "limitations": []}
@@ -404,6 +832,16 @@ def main(argv=None):
             diff.update(warnings=report["warnings"], revenue_stage=report["revenue_stage"],
                         limitations=report["limitations"])
             report = diff
+        gates = None
+        if args.run_checks:
+            if "rows" not in report:
+                raise ValueError("--run-checks needs a valid tracker table")
+            now = args.now or datetime.datetime.now(datetime.timezone.utc)
+            agents = args.agents if args.agents is not None else args.root / "AGENTS.md"
+            gates = run_gates(report["rows"], args.root, now, args.check_timeout, agents)
+            report["gates"] = gates
+            report["evaluated_at"] = now.isoformat()
+            report["limitations"] = list(report["limitations"]) + [GATE_LIMITATION]
         if result is not None:
             row_limits = report["limitations"]
             report.update(result)
@@ -417,12 +855,16 @@ def main(argv=None):
         return 2
 
     incomplete = result is not None and not result["record_complete"]
-    code = 1 if incomplete or (args.strict and report["warnings"]) else 0
-    status = "incomplete" if incomplete else ("warnings" if report["warnings"] else ("complete" if result else "ok"))
+    failed_gates = [gate for gate in (gates or []) if not gate["passed"]]
+    code = 1 if incomplete or failed_gates or (args.strict and report["warnings"]) else 0
+    status = ("gate_failed" if failed_gates else "incomplete" if incomplete
+              else ("warnings" if report["warnings"] else ("complete" if result else "ok")))
     report.update(source=str(args.tracker), status=status, exit_code=code)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return code
+    if gates is not None:
+        print_gates(gates)
     if result is not None:
         print("record complete:      {}".format("yes" if result["record_complete"] else "no"))
         print("check performed:      {} (as recorded; evidence verification not performed)".format(
@@ -482,7 +924,12 @@ def main(argv=None):
     average = summary["active_average"]
     print("average:      {}".format("{:.1f}/100".format(average) if average is not None else "unavailable (no graded active items)"))
     print("low scores:   {} active at or below {}".format(summary["low_scored_active_rows"], args.ceiling))
+    if "fetched_evidence_rows" in summary:
+        print("fetched:      {} of {} active rows cite a fresh fetched value ({} log records)".format(
+            summary["fetched_evidence_rows"], summary["active_rows"], summary["evidence_log_records"]))
     print("status counts: " + ", ".join("{}={}".format(status, count) for status, count in summary["status_counts"].items()))
+    if summary["gates_declared"] and gates is None:
+        print("gates:        {} declared, not run (pass --run-checks to execute them)".format(summary["gates_declared"]))
     print("lowest-scored active candidates — choose by outcome impact:")
     for row in report["candidates"]:
         print("  {:>3}  {}".format(row["grade"], row["item"]))
@@ -496,6 +943,3 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-

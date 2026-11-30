@@ -26,7 +26,8 @@ Use the loop alongside your execution workflow and existing tests:
 | Layer | What to use | What it establishes | What it does not establish |
 | :--- | :--- | :--- | :--- |
 | **Execution continuity** | Your agent's execution loop | Work continued under that loop's controls | That the result solved the intended problem |
-| **Observed behavior** | The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
+| **Observed behavior** | `Freshness` column with `--strict` | A row's declared as-of date is within its declared maximum age, compared offline with today's date. | That the data source was actually read or is current. |
+| The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
 | **Outcome record** | **A+ Loop** | The supplied tracker and cycle record satisfy the requested validation rules | Evidence authenticity, a true reported verdict, or causality |
 
 The workflow asks you to inspect evidence. The validator cannot establish that
@@ -120,18 +121,58 @@ project, use `tools/aplus-loop/capture_check.py` and the bundled
 it never runs commands from a tracker or retries a failed check. Receipts stay
 local and may contain private data. [Commands, exit codes, and limits](docs/CHECK_RECEIPTS.md).
 
-### Validate tracker changes in GitHub Actions
+### Pull evidence from real sources
+
+`collect.py` fetches numbers itself (Stripe revenue, Microsoft Clarity traffic,
+App Store Connect downloads, inbox reply speed over IMAP, or any JSON API) into
+an append-only log, and prints a token such as
+`auto:stripe.net_revenue_usd=24.99@3f2a9c1b7d4e` for the evidence cell. Then
+`battery.py --evidence-log .aplus/evidence/metrics.jsonl --require-fetched --strict`
+flags rows whose numbers were typed by hand, do not match the log, or are more
+than a week old. Credentials come from environment variables. Run it from the
+[scheduled CI starter](starters/aplus-collect.yml) so agents cannot write the log.
+[Collectors, warnings, and limits](docs/EVIDENCE.md).
+
+### Make rows prove themselves: gates
+
+A filled-in Evidence cell is still only a claim. Add optional `Check` and
+`Freshness` columns and the checker can test the row itself:
+
+| # | Item | Grade | Evidence | Next move | Check | Freshness | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Lot catalog | 40 | refreshed 2026-11-27 | Keep refresh daily | | `json:public/data.json#generated_at <= 7d` | active |
+| 2 | Desk boots | 70 | boot check green | Keep it green | agents:#desk-pre-merge-gate | | active |
+| 3 | Lien tests | 65 | 151 passed | Cover new county | `python3 -m pytest tests/test_liens.py -q` | | active |
+
+```sh
+python3 scripts/battery.py TRACKER.md --strict --run-checks
+```
+
+- **Check** runs a command (no shell, with a timeout) and fails the run if it
+  exits non-zero.
+- **Freshness** fails when a data source is older than its limit: a timestamp
+  inside a JSON file (`json:PATH#key`) or the last commit touching a path
+  (`git:PATH`). A catalog whose refresh silently stopped fails the same day.
+- **agents:** reads the command from a section of your existing `AGENTS.md`
+  instead of copying it, and fails if that rule is renamed or its command
+  changes.
+
+Nothing executes without `--run-checks`. Try the synthetic example:
+`cd example/gates && python3 ../../scripts/battery.py TRACKER.md --run-checks --now 2026-11-30T12:00:00Z`.
+[Syntax, safety, and limits](docs/GATES.md).
+
+### Run gates on every PR and every day in GitHub Actions
 
 After installing the tools, copy the [CI starter](starters/aplus-check.yml) to
 `.github/workflows/aplus-check.yml` in your project. Commit the installed checker
 and your completed `TRACKER.md`; change the starter's `main` branch filter if
 your default branch has another name.
 
-The workflow validates active tracker rows when the tracker, installed checker,
-or workflow changes. It uses read-only repository permissions and makes no model
-calls. The commented `--check-cycle` step is available when you also want to
-require a complete cycle record. Inspect the actual acceptance-check receipts
-separately; the workflow validates the supplied record.
+The workflow runs row validation and every gate on each pull request, on pushes
+to `main`, and once a day on a schedule. It has no path filter, so you can make
+"A+ Loop gates" a required status check. It uses read-only repository
+permissions and makes no model calls. The commented `--check-cycle` step is
+available when you also want to require a complete cycle record.
 
 ## How the loop works
 
@@ -151,17 +192,26 @@ Use one claim for an ordinary status check. Review the full scorecard weekly.
 The tracker indexes evidence; the relevant test artifact or external system
 remains authoritative for the underlying facts.
 
+**Audit first.** Before you grade or change anything, check the claim against its
+primary source and label it verified, reported, or expected
+([prompt](prompts/verify-claim.md)). That step is what catches stale or wrong
+data. The checker is secondary: `--strict` mostly confirms fields are filled and
+well formed, and it does not check that the evidence is true.
+A+ Loop is a scorecard and a discipline for recording evidence, not a growth
+tool: it does not bring users, revenue, or sales.
+
 ## What a passing check means
 
 | Check | What it establishes | What it does not establish |
 | --- | --- | --- |
 | `--strict` | Active rows have valid grades, supplied evidence, next actions, and any requested revenue-stage checks. | That the supplied evidence is authentic. |
+| `--run-checks` | Each active row's Check command exited 0, its Freshness source was within its limit, and any `agents:` rule still exists, at run time. | That the command tests the right thing, or that the timestamp is written honestly. |
 | `--check-cycle` | The latest selected improvement and outcome log contain the required information. | That the acceptance check ran or the reported verdict is true. |
 | The acceptance check you actually run | The observed behavior under its stated conditions. | Broader business impact or causality without separate evidence. |
 
 A complete cycle may report `failed`, `blocked`, or `unknown`. Completeness
-is distinct from success. The checker does not execute commands stored in a
-record or fetch evidence URLs. [Exact contract and exit codes](docs/CYCLE_RECORD.md).
+is distinct from success. Without `--run-checks` the checker executes nothing
+stored in a record and fetches no evidence URLs. [Exact contract and exit codes](docs/CYCLE_RECORD.md).
 
 ```sh
 # Latest snapshot, including warnings.
@@ -204,8 +254,12 @@ installer above, or use the standalone prompts with your existing tools:
 
 - **Reproducible engineering case:** [strict-diff validation](example/strict-fix/CASE.md),
   with a vendored pre-fix checker, a runnable check in both directions, and stated limits.
+- **Freshness gate:** [stale catalog example](example/freshness/TRACKER.md); the strict check fails until the as-of date is updated. Invented data.
+- **A cycle with no change:** [outreach stages](example/outreach-stages/TRACKER.md) ends with the outcome unchanged. Invented data.
 - **Fictional operating cycle:** [synthetic cycle](example/synthetic-cycle/CYCLE.md).
   Its observations are explicitly invented teaching data, not user outcomes.
+- **Non-code metric:** [reply-time cycle](example/reply-time/TRACKER.md), a complete
+  baseline, one change, re-measure record for "hours to first reply". Invented teaching data.
 - **Synthetic examples:** [small demo](example/DEMO.md) and
   [worked tracker](example/TRACKER.md). Their observations are fictional.
 - **Start your own:** [tracker template](TRACKER.template.md),
@@ -240,6 +294,6 @@ python3 -m unittest discover -s tests -v
 
 ## Pair it with ThumbGate
 
-A+ Loop checks the claimed outcome after the work. [ThumbGate](https://thumbgate.ai/?utm_source=github&utm_medium=readme&utm_campaign=aplus-loop) checks an agent's commands before they run: a thumbs-down becomes a rule that blocks the same mistake next time.
+A+ Loop validates the record of a claimed outcome after the work (it does not verify the evidence itself). ThumbGate is by the same maintainer. [ThumbGate](https://thumbgate.ai/?utm_source=github&utm_medium=readme&utm_campaign=aplus-loop) checks an agent's commands before they run: a thumbs-down can become a rule that blocks the same mistake. The free tier limits captures and auto-promoted rules, so check its current limits.
 
 MIT licensed. Created by [Igor Ganapolsky](https://github.com/IgorGanapolsky).

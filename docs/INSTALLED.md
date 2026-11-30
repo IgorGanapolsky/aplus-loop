@@ -29,6 +29,12 @@ relevant files; save separate baseline and after receipts. Read the bundled
 [check-receipt guide](CHECK_RECEIPTS.md) for timeout, output limits, and local
 data handling. This captures an observation; it does not grade an outcome.
 
+To cite numbers the source reported instead of typing them, run
+`python3 tools/aplus-loop/collect.py stripe --days 7` (or `clarity`, `appstore`,
+`imap`, `json`) and paste the printed `auto:` token into the evidence cell. Add
+`--evidence-log .aplus/evidence/metrics.jsonl --require-fetched` to the checker
+to flag hand-typed values. See the bundled [evidence guide](EVIDENCE.md).
+
 ## 2. Record a baseline before changing anything
 
 Open the project-root `TRACKER.md`. A new tracker starts with one active row.
@@ -49,7 +55,8 @@ Fill the Selected improvement section with the target, baseline, one
 authorized change, acceptance check, and a work limit. Make the change,
 then run the same check against the changed artifact. Save its actual result,
 including a failure or blocker. The A+ Loop checker does not run this check
-for you. A subjective score increase cannot replace it.
+for you unless you declare it in the row's Check column and pass
+`--run-checks` ([gates](GATES.md)). A subjective score increase cannot replace it.
 
 ## 4. Record the result and validate the record
 
@@ -124,3 +131,19 @@ All observations and artifact labels in this example are fictional teaching data
 - What remains unknown: Other environments, large inputs, Unicode edge cases, and usefulness to independent users have not been assessed in this example.
 - Next decision: End this illustrative cycle; retain the baseline and result.
 ```
+
+## When a check fails: keep it from happening again
+
+A failed or rejected cycle is a lesson about how the agent works. If you use
+[ThumbGate](https://thumbgate.ai/?utm_source=aplus-loop&utm_medium=installed-guide&utm_campaign=aplus-loop)
+(same maintainer as A+ Loop), record it as a thumbs-down. It can become a rule
+checked before the agent's next command; free-tier limits apply:
+
+```sh
+npx thumbgate capture --feedback=down \
+  --context="Claimed: <the claim>. Check: <the acceptance check>" \
+  --what-went-wrong="<what the check showed>" \
+  --what-to-change="<the rule the agent should follow>"
+```
+
+This step is optional. The A+ Loop record stands on its own without it.

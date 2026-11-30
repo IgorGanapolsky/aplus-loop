@@ -7,7 +7,42 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
-No unreleased changes recorded.
+- Optional `collect.py` fetches evidence from the source: Stripe net revenue,
+  Microsoft Clarity sessions and users, App Store Connect first-time downloads
+  and proceeds, inbox reply speed over IMAP, and any JSON API. Each value is
+  appended to a JSONL log with its source, request, fetch time, window, response
+  hash, and a self-hashing record id. Values copied from tools without an API
+  are stored as `relayed`. Credentials come only from environment variables.
+- `battery.py --evidence-log` checks `auto:` tokens in evidence cells against
+  that log (mismatch, unknown, stale, relayed) and refuses an edited log.
+  `--require-fetched` flags active rows with hand-typed evidence;
+  `--fetched-categories`, `--max-age-days`, and `--allow-relayed` tune it.
+- Added a scheduled CI starter that runs the collectors with repository
+  secrets and commits the log as the Actions bot, and an evidence guide.
+- Gates. Optional `Check` and `Freshness` tracker columns. With the new
+  `--run-checks` flag the checker runs each active row's command (no shell,
+  per-command timeout) and fails when a declared data source is older than
+  its limit (`json:PATH#key <= 7d` or `git:PATH <= 36h`). Without the flag
+  nothing executes; gate syntax is still validated (exit 2 when malformed).
+- `agents:` checks read the command from the project's own AGENTS.md
+  (`agents:#section-slug`, or a pinned `` agents:`command` ``) and fail when
+  the rule is renamed, removed, or its command changes.
+- The GitHub Actions starter now runs gates on every pull request (no path
+  filter, so it can be a required check), on pushes to `main`, and daily on a
+  schedule, with full history for `git:` freshness.
+- New guide `docs/GATES.md` (installed as `tools/aplus-loop/GATES.md`) and a
+  synthetic `example/gates/` tracker.
+- Optional `Freshness` column (`source=...; as-of=YYYY-MM-DD; max-age-days=N`) and
+  `--today` flag: `--strict` now warns on stale or malformed freshness cells.
+  Trackers without the column are unaffected. Offline; the as-of date is trusted.
+- Added fictional examples for a stale-data check and for a cycle that ends with
+  no change to the outcome, a CYCLE_RECORD section on recording that result,
+  and a design note (docs/RUN_EVIDENCE.md) for a possible opt-in evidence
+  runner. No command-running code was added.
+- The CI starter has a commented daily schedule example.
+- Added `example/reply-time/`, a fictional complete cycle for a non-code metric
+  (hours to first reply to a lead). All data is invented teaching data. It passes
+  `--check-cycle --strict --diff --revenue-stage zero` and is checked in CI.
 
 ## v0.3.0 — 2026-11-30
 

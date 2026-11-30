@@ -45,3 +45,4 @@ by `--check-cycle`. A complete record is separate from a verified outcome.
 Append a new dated tracker table for the next full re-grade. Keep earlier
 snapshots. Sanitize private records and obtain the necessary permission before
 publishing; this template does not grant disclosure or outreach authority.
+
