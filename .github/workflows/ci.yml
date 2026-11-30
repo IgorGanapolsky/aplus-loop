@@ -24,6 +24,8 @@ jobs:
         run: |
           python scripts/battery.py example/synthetic-cycle/TRACKER.md --strict --revenue-stage zero
           python scripts/battery.py example/synthetic-cycle/TRACKER.md --diff --strict --revenue-stage zero
+      - name: Reply-time example records a complete cycle
+        run: python scripts/battery.py example/reply-time/TRACKER.md --check-cycle --strict --diff --revenue-stage zero
       - name: Flagship case records a complete cycle
         run: |
           python scripts/battery.py example/strict-fix/TRACKER.md --check-cycle --strict

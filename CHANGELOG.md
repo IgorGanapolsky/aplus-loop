@@ -15,6 +15,9 @@ naming, not a release in the current v0.x sequence.
   `fact:NAME` fail when the value is missing, and a goal line reports progress
   against a target. `null` stays unknown, never zero.
 - New [verified-facts guide](docs/VERIFIED_FACTS.md) and synthetic example.
+- Added `example/reply-time/`, a fictional complete cycle for a non-code metric
+  (hours to first reply to a lead). All data is invented teaching data. It passes
+  `--check-cycle --strict --diff --revenue-stage zero` and is checked in CI.
 
 ## v0.3.0 — 2026-11-30
 
