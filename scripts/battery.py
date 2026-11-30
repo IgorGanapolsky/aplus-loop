@@ -363,6 +363,7 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
 TIMESTAMP = re.compile(
     r"(?<![\d-])(\d{4})-(\d{2})-(\d{2})"
     r"(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?(?![\d])")
+BARE_DATE_MARK = 1  # microsecond marker: the evidence gave a date without a time
 FACT_REF = re.compile(r"\bfact:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
 
 
@@ -377,7 +378,7 @@ def _timestamp_from_match(match):
     try:
         if hour is None:
             # A bare date is treated as observed at the end of that UTC day.
-            return datetime(int(year), int(month), int(day), 23, 59, 59, tzinfo=timezone.utc)
+            return datetime(int(year), int(month), int(day), 23, 59, 59, BARE_DATE_MARK, tzinfo=timezone.utc)
         moment = datetime(int(year), int(month), int(day), int(hour), int(minute), int(second or 0))
     except ValueError:
         return None
@@ -417,7 +418,9 @@ def check_freshness(rows, max_age_hours, now):
             entry["status"] = "undated"
             failures.append({"row_id": row["id"], "line": row["line"], "code": "undated_evidence",
                              "message": "evidence has no observation date, so its age cannot be checked"})
-        elif observed - now > timedelta(hours=1):
+        elif observed - now > timedelta(hours=1) and not (
+            observed.microsecond == BARE_DATE_MARK and observed.date() <= now.date()
+        ):
             entry["status"] = "future"
             failures.append({"row_id": row["id"], "line": row["line"], "code": "future_evidence",
                              "message": "newest evidence date {} is after the check time {}".format(_iso(observed), _iso(now))})

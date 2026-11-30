@@ -69,6 +69,11 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(self.codes(report), ["undated_evidence", "future_evidence"])
 
+    def test_todays_bare_date_is_not_future(self):
+        code, report = self.run_check("| 1 | A | 10 | observed 2026-11-30 | next | product | active |\n",
+                                      ["--max-age-hours", "24"])
+        self.assertEqual(code, 0, report)
+
     def test_timezone_offsets_are_normalized(self):
         code, _ = self.run_check("| 1 | A | 10 | seen 2026-11-30T12:30:00-05:00 | next | product | active |\n",
                                  ["--max-age-hours", "1"])
