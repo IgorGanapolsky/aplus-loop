@@ -68,6 +68,9 @@ Inspect matched-row changes and changes in the active population separately.
   execute an acceptance check or open evidence links.
 - A scheduled job, executed action, merged change, live deployment, and
   customer outcome are different states. Report the state actually observed.
+- When the project has a facts collector, add `--facts FILE --max-age-hours 24`
+  so stale, undated or contradicted evidence fails. Never hand-type a value the
+  collector provides; cite it as `fact:NAME`.
 - For money, use the payment provider's authoritative record and relevant
   order, amount, and status; activity counts cannot establish revenue.
 - Correct unsupported earlier claims explicitly. Append the correction and

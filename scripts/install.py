@@ -18,6 +18,7 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
           ("docs/CYCLE_RECORD.md", "tools/aplus-loop/CYCLE_RECORD.md"),
           ("docs/CHECK_RECEIPTS.md", "tools/aplus-loop/CHECK_RECEIPTS.md"),
+          ("docs/VERIFIED_FACTS.md", "tools/aplus-loop/VERIFIED_FACTS.md"),
           ("docs/INSTALLED.md", "tools/aplus-loop/GETTING_STARTED.md"),
           ("example/DEMO.md", "tools/aplus-loop/DEMO.md"),
           ("LICENSE", "tools/aplus-loop/LICENSE")]

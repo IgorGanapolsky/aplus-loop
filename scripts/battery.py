@@ -3,8 +3,10 @@
 
 import argparse
 import json
+import math
 import re
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -358,6 +360,195 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None):
             "revenue_stage": revenue_stage, "warnings": warnings, "limitations": LIMITATIONS}
 
 
+TIMESTAMP = re.compile(
+    r"(?<![\d-])(\d{4})-(\d{2})-(\d{2})"
+    r"(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+-]\d{2}:?\d{2})?)?(?![\d])")
+FACT_REF = re.compile(r"\bfact:([A-Za-z0-9_.-]+)")
+
+
+def parse_timestamp(value):
+    """Return an aware UTC datetime for an ISO date or datetime string, or None."""
+    match = TIMESTAMP.search(str(value or ""))
+    return _timestamp_from_match(match) if match else None
+
+
+def _timestamp_from_match(match):
+    year, month, day, hour, minute, second, zone = match.groups()
+    try:
+        if hour is None:
+            # A bare date is treated as observed at the end of that UTC day.
+            return datetime(int(year), int(month), int(day), 23, 59, 59, tzinfo=timezone.utc)
+        moment = datetime(int(year), int(month), int(day), int(hour), int(minute), int(second or 0))
+    except ValueError:
+        return None
+    offset = timedelta(0)
+    if zone and zone != "Z":
+        sign = -1 if zone[0] == "-" else 1
+        digits = zone[1:].replace(":", "")
+        offset = sign * timedelta(hours=int(digits[:2]), minutes=int(digits[2:]))
+    return (moment - offset).replace(tzinfo=timezone.utc)
+
+
+def latest_timestamp(text):
+    """Return the most recent date or datetime mentioned in text, or None."""
+    found = [_timestamp_from_match(match) for match in TIMESTAMP.finditer(str(text or ""))]
+    found = [moment for moment in found if moment is not None]
+    return max(found) if found else None
+
+
+def _iso(moment):
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ") if moment else None
+
+
+def _age_hours(moment, now):
+    return round((now - moment).total_seconds() / 3600.0, 1)
+
+
+def check_freshness(rows, max_age_hours, now):
+    """Fail active rows whose newest evidence date is missing, in the future, or older than the limit."""
+    failures, results = [], []
+    for row in rows:
+        if row["status"] != "active":
+            continue
+        observed = latest_timestamp(row["evidence"])
+        entry = {"row_id": row["id"], "item": row["item"], "observed_at": _iso(observed),
+                 "age_hours": _age_hours(observed, now) if observed else None}
+        if observed is None:
+            entry["status"] = "undated"
+            failures.append({"row_id": row["id"], "line": row["line"], "code": "undated_evidence",
+                             "message": "evidence has no observation date, so its age cannot be checked"})
+        elif observed - now > timedelta(hours=1):
+            entry["status"] = "future"
+            failures.append({"row_id": row["id"], "line": row["line"], "code": "future_evidence",
+                             "message": "newest evidence date {} is after the check time {}".format(_iso(observed), _iso(now))})
+        elif now - observed > timedelta(hours=max_age_hours):
+            entry["status"] = "stale"
+            failures.append({"row_id": row["id"], "line": row["line"], "code": "stale_evidence",
+                             "message": "newest evidence is {:.1f}h old (limit {}h); re-check the source".format(
+                                 entry["age_hours"], max_age_hours)})
+        else:
+            entry["status"] = "fresh"
+        results.append(entry)
+    return results, failures
+
+
+def _number(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(value) else None
+    return None
+
+
+def load_facts(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    if not isinstance(data, dict) or not isinstance(data.get("facts"), dict):
+        raise ValueError("facts file must be a JSON object with a 'facts' object")
+    facts = {}
+    for name, raw in data["facts"].items():
+        entry = raw if isinstance(raw, dict) else {"value": raw}
+        facts[str(name)] = {"value": _number(entry.get("value")), "unit": entry.get("unit"),
+                            "observed_at": entry.get("observed_at") or data.get("generated_at"),
+                            "source": entry.get("source") or data.get("source")}
+    checks = data.get("checks") or []
+    goal = data.get("goal")
+    if not isinstance(checks, list) or (goal is not None and not isinstance(goal, dict)):
+        raise ValueError("facts file 'checks' must be a list and 'goal' an object")
+    return {"generated_at": data.get("generated_at"), "source": data.get("source"),
+            "facts": facts, "checks": checks, "goal": goal}
+
+
+def verify_facts(rows, facts_doc, now, max_age_hours=None):
+    """Compare machine-collected facts: freshness, cross-source checks, row references and the goal."""
+    facts = facts_doc["facts"]
+    failures, check_results, row_refs = [], [], []
+
+    def fail(code, message, **extra):
+        failure = {"code": code, "message": message}
+        failure.update(extra)
+        failures.append(failure)
+
+    generated = parse_timestamp(facts_doc["generated_at"])
+    if generated is None:
+        fail("facts_undated", "facts file has no valid generated_at timestamp")
+    elif max_age_hours is not None and now - generated > timedelta(hours=max_age_hours):
+        fail("facts_stale", "facts were generated {:.1f}h ago (limit {}h)".format(_age_hours(generated, now), max_age_hours))
+    if max_age_hours is not None:
+        for name, fact in sorted(facts.items()):
+            observed = parse_timestamp(fact["observed_at"])
+            if observed is not None and now - observed > timedelta(hours=max_age_hours):
+                fail("fact_stale", "fact {} was observed {:.1f}h ago (limit {}h)".format(
+                    name, _age_hours(observed, now), max_age_hours), fact=name)
+
+    for check in facts_doc["checks"]:
+        if not isinstance(check, dict):
+            raise ValueError("each check must be an object")
+        name = str(check.get("name") or "{} vs {}".format(check.get("left"), check.get("right")))
+        left, right = facts.get(str(check.get("left"))), facts.get(str(check.get("right")))
+        tolerance = _number(check.get("tolerance"))
+        tolerance = 0.0 if tolerance is None else abs(tolerance)
+        result = {"name": name, "left": check.get("left"), "right": check.get("right"), "tolerance": tolerance}
+        if left is None or right is None or left["value"] is None or right["value"] is None:
+            result.update(verdict="unknown", delta=None)
+            fail("check_unknown", "{}: a compared fact is missing or has no numeric value".format(name), check=name)
+        else:
+            delta = round(left["value"] - right["value"], 6)
+            result.update(delta=delta, left_value=left["value"], right_value=right["value"])
+            if abs(delta) > tolerance:
+                result["verdict"] = "contradicted"
+                fail("check_contradicted", "{}: {} - {} = {:+.2f}, beyond tolerance {:.2f}".format(
+                    name, check.get("left"), check.get("right"), delta, tolerance), check=name)
+            else:
+                result["verdict"] = "supported"
+        check_results.append(result)
+
+    for row in rows:
+        if row["status"] != "active":
+            continue
+        for name in FACT_REF.findall(row["evidence"]):
+            fact = facts.get(name)
+            value = fact["value"] if fact else None
+            row_refs.append({"row_id": row["id"], "fact": name, "value": value})
+            if value is None:
+                fail("fact_missing", "row {} cites fact:{} but the facts file has no numeric value for it".format(
+                    row["id"], name), row_id=row["id"], line=row["line"])
+
+    goal_result = None
+    goal = facts_doc["goal"]
+    if goal is not None:
+        fact = facts.get(str(goal.get("fact")))
+        value = fact["value"] if fact else None
+        target = _number(goal.get("target"))
+        goal_result = {"name": goal.get("name") or goal.get("fact"), "fact": goal.get("fact"),
+                       "unit": goal.get("unit") or (fact or {}).get("unit"), "value": value, "target": target}
+        if value is None or target is None:
+            goal_result["status"] = "unknown"
+            fail("goal_unknown", "goal {} has no measured value or target".format(goal_result["name"]))
+        else:
+            goal_result.update(status="met" if value >= target else "not met",
+                               gap=round(target - value, 2) if value < target else 0.0,
+                               progress_pct=round(100.0 * value / target, 1) if target else None)
+    return {"facts_source": facts_doc["source"], "generated_at": facts_doc["generated_at"],
+            "checks": check_results, "row_facts": row_refs, "goal": goal_result, "failures": failures}
+
+
+def parse_now(value):
+    moment = parse_timestamp(value)
+    if moment is None or "T" not in value and " " not in value.strip():
+        raise argparse.ArgumentTypeError("must be an ISO datetime such as 2026-11-30T17:00:00Z")
+    return moment
+
+
+def max_age(value):
+    try:
+        result = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a positive number of hours")
+    if not math.isfinite(result) or result <= 0:
+        raise argparse.ArgumentTypeError("must be a positive number of hours")
+    return result
+
+
 def score_threshold(value):
     try:
         result = int(value)
@@ -388,7 +579,11 @@ def main(argv=None):
     parser.add_argument("--diff", action="store_true", help="compare the last two snapshots instead of summarizing the latest")
     parser.add_argument("--check-cycle", action="store_true", help="check whether the tracker records a complete cycle (outcome, baseline, one change, acceptance check, outcome log with verdict); exit 1 when incomplete")
     parser.add_argument("--json", action="store_true", help="print a machine-readable report")
+    parser.add_argument("--max-age-hours", type=max_age, metavar="H", help="fail active rows (and supplied facts) whose newest evidence date is older than H hours")
+    parser.add_argument("--facts", type=Path, metavar="FILE", help="JSON facts collected by a script from the system of record; fail contradicted checks, unknown values and rows citing missing fact:NAME")
+    parser.add_argument("--now", type=parse_now, metavar="ISO", help="check time for --max-age-hours (default: current UTC time)")
     args = parser.parse_args(argv)
+    now = args.now or datetime.now(timezone.utc)
     try:
         text = args.tracker.read_text(encoding="utf-8-sig")
         result = check_cycle(text) if args.check_cycle else None
@@ -408,6 +603,17 @@ def main(argv=None):
             row_limits = report["limitations"]
             report.update(result)
             report["limitations"] = result["limitations"] + [limit for limit in row_limits if limit not in result["limitations"]]
+        verification_failures = []
+        if args.max_age_hours is not None or args.facts is not None:
+            rows, _ = parse_tracker(text)
+            if args.max_age_hours is not None:
+                freshness, stale = check_freshness(rows, args.max_age_hours, now)
+                report["freshness"] = {"max_age_hours": args.max_age_hours, "checked_at": _iso(now), "rows": freshness}
+                verification_failures += stale
+            if args.facts is not None:
+                report["verification"] = verify_facts(rows, load_facts(args.facts), now, args.max_age_hours)
+                verification_failures += report["verification"]["failures"]
+            report["verification_failures"] = verification_failures
     except (OSError, UnicodeError, ValueError) as error:
         message = "{}: {}".format(args.tracker, error)
         if args.json:
@@ -417,12 +623,14 @@ def main(argv=None):
         return 2
 
     incomplete = result is not None and not result["record_complete"]
-    code = 1 if incomplete or (args.strict and report["warnings"]) else 0
-    status = "incomplete" if incomplete else ("warnings" if report["warnings"] else ("complete" if result else "ok"))
+    code = 1 if incomplete or (args.strict and report["warnings"]) or verification_failures else 0
+    status = ("incomplete" if incomplete else "verification_failed" if verification_failures
+              else ("warnings" if report["warnings"] else ("complete" if result else "ok")))
     report.update(source=str(args.tracker), status=status, exit_code=code)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return code
+    print_verification(report)
     if result is not None:
         print("record complete:      {}".format("yes" if result["record_complete"] else "no"))
         print("check performed:      {} (as recorded; evidence verification not performed)".format(
@@ -492,6 +700,33 @@ def main(argv=None):
         print("warning [row {}, line {}]: {}".format(warning["row_id"], warning["line"], warning["message"]))
     print("Limit: " + LIMITATIONS[0])
     return code
+
+
+def print_verification(report):
+    freshness = report.get("freshness")
+    if freshness:
+        counts = {}
+        for entry in freshness["rows"]:
+            counts[entry["status"]] = counts.get(entry["status"], 0) + 1
+        print("freshness:    {} (limit {}h at {})".format(
+            ", ".join("{}={}".format(key, value) for key, value in sorted(counts.items())) or "no active rows",
+            freshness["max_age_hours"], freshness["checked_at"]))
+    verification = report.get("verification")
+    if verification:
+        print("facts:        {} (generated {})".format(verification["facts_source"] or "unnamed source", verification["generated_at"]))
+        for check in verification["checks"]:
+            delta = "" if check["delta"] is None else " delta {:+.2f}, tolerance {:.2f}".format(check["delta"], check["tolerance"])
+            print("check:        {}: {}{}".format(check["name"], check["verdict"], delta))
+        goal = verification["goal"]
+        if goal:
+            if goal["status"] == "unknown":
+                print("goal:         {}: unknown (no measured value)".format(goal["name"]))
+            else:
+                print("goal:         {}: {:.2f} of {:.2f} {} ({})".format(
+                    goal["name"], goal["value"], goal["target"], goal["unit"] or "", goal["status"]))
+    for failure in report.get("verification_failures", []):
+        where = " [row {}]".format(failure["row_id"]) if "row_id" in failure else ""
+        print("FAIL [{}]{}: {}".format(failure["code"], where, failure["message"]))
 
 
 if __name__ == "__main__":
