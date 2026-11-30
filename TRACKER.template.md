@@ -12,7 +12,8 @@ add others only when they help a decision. Empty grades mean unassessed, not
 zero. Choose a category when relevant; revenue-stage checks require one.
 See [RUBRIC.md](RUBRIC.md).
 
-Copy this file to your project-root TRACKER.md, or edit the TRACKER.md the installer created. One completed active row is enough to start.
+In an installed project, edit the project-root `TRACKER.md` the installer
+created. One active row is enough to start.
 
 | # | Item | Grade | Evidence (source + date + observation) | Next move | Category | Status |
 | --- | --- | --- | --- | --- | --- | --- |
