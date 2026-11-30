@@ -1,0 +1,13 @@
+{
+  "generated_at": "2026-11-30T16:00:00Z",
+  "source": "SYNTHETIC example collector (no real account)",
+  "facts": {
+    "provider_pnl_usd": {"value": -152.0, "unit": "USD"},
+    "ledger_pnl_usd": {"value": 81.0, "unit": "USD"},
+    "net_usd_per_day_30d": {"value": -3.55, "unit": "USD/day"}
+  },
+  "checks": [
+    {"name": "ledger matches provider", "left": "ledger_pnl_usd", "right": "provider_pnl_usd", "tolerance": 150}
+  ],
+  "goal": {"name": "net USD/day vs target", "fact": "net_usd_per_day_30d", "target": 300, "unit": "USD/day"}
+}

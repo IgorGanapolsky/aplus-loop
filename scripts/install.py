@@ -21,6 +21,7 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
           ("docs/CYCLE_RECORD.md", "tools/aplus-loop/CYCLE_RECORD.md"),
           ("docs/CHECK_RECEIPTS.md", "tools/aplus-loop/CHECK_RECEIPTS.md"),
+          ("docs/VERIFIED_FACTS.md", "tools/aplus-loop/VERIFIED_FACTS.md"),
           ("docs/EVIDENCE.md", "tools/aplus-loop/EVIDENCE.md"),
           ("docs/CLAIM_GATE.md", "tools/aplus-loop/CLAIM_GATE.md"),
           ("docs/GATES.md", "tools/aplus-loop/GATES.md"),
@@ -39,7 +40,7 @@ def installation_plan(agent):
     for source, destination in mapping:
         content = (ROOT / source).read_bytes()
         if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md", "docs/CHECK_RECEIPTS.md",
-                      "docs/EVIDENCE.md", "starters/outreach.md"):
+                      "docs/VERIFIED_FACTS.md", "docs/EVIDENCE.md", "starters/outreach.md"):
             text = content.decode("utf-8").replace("python3 scripts/battery.py", "python3 tools/aplus-loop/battery.py")
             text = text.replace("(docs/CYCLE_RECORD.md)", "(CYCLE_RECORD.md)")
             if source == "docs/INSTALLED.md":

@@ -50,6 +50,8 @@ PASS: strict summary and strict diff both rejected the supplied cap violation
 Scope: this local CLI behavior only; no external evidence or business outcome was checked.
 ```
 
+After this passes, continue with the [first-cycle guide](https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md) and use it on one task of your own; this supplied reproduction is practice, not your own cycle.
+
 This reproduces a **real bug fixed in this repo**: strict comparisons once
 accepted an input that strict summaries rejected. Both now reject the
 intentionally invalid fixture. The reproduction script exits `0` when it
@@ -238,6 +240,20 @@ python3 scripts/battery.py TRACKER.md --check-cycle --strict --json
 
 # Compare snapshots, distinguishing matched rows from a changed population.
 python3 scripts/battery.py TRACKER.md --diff --strict
+```
+
+### Check claims against the system of record
+
+`--max-age-hours 24` fails any active row whose newest evidence date is older
+than a day, or undated. `--facts facts.json` compares values a script pulled
+from the source of truth (broker, payment provider, CI): it fails when two
+sources disagree beyond a tolerance or a cited `fact:NAME` is missing, and it
+reports a goal metric against its target. See [verified facts](docs/VERIFIED_FACTS.md).
+
+```sh
+python3 scripts/battery.py example/verified-facts/TRACKER.md --strict \
+  --facts example/verified-facts/facts.json --max-age-hours 24 --now 2026-11-30T18:00:00Z
+# exits 1: the synthetic ledger disagrees with the provider by $233
 ```
 
 Use commercial caps only for applicable outcomes. For an open-source or

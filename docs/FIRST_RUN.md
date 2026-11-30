@@ -63,6 +63,8 @@ observation time, and name the next action.
 An unknown grade is excluded from the average and warns under strict checks.
 Do not invent a score to make validation pass.
 
+Choose one outcome that an existing check can observe directly; start with one relevant row. If you cannot name the baseline and check, choose a smaller outcome.
+
 Use a concrete outcome such as “both strict CLI modes reject this invalid
 input” or “a new reader can complete the first task without assistance.”
 Record the baseline and conditions before making the change.
