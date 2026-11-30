@@ -39,6 +39,16 @@ presence and structure; it does not authenticate them or compare snapshot
 content hashes. Preserve history, identify the exact version checked, and
 make a new record when the relevant state changes.
 
+## Recording "no change to the outcome"
+
+A cycle can end with the outcome unchanged. Record it as a result, not a gap:
+state `outcome observed`, verdict `failed` (the acceptance check did not show
+the intended result) or `unknown` (the sample cannot tell), and write the
+before and after values even when they are equal, for example `replies 0 → 0`.
+Say what did change (for example, messages sent 0 → 2) separately from the
+outcome, and do not present the effort as progress toward the outcome. See
+the [outreach example](../example/outreach-stages/TRACKER.md) (invented data).
+
 ## Completeness and success are separate
 
 A complete record can describe an unsuccessful attempt. Record a failed,
