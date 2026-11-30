@@ -1,0 +1,69 @@
+{
+  "release": "v0.3.0",
+  "release_commit": "86e0f0dc738ed77efbec6e3d1f9dc19b4462aa03",
+  "observed_at_utc": "2026-11-30T20:55:37.837798+00:00",
+  "scope": "Local demonstration using a synthetic invalid tracker and a deliberately failing command. No customer, adoption, revenue, or external outcome is established.",
+  "source_blobs": [
+    {
+      "path": "example/strict-fix/reproduce.py",
+      "sha": "77b164b9f0cbfb1d0345a0c845a6e767c22dd5d9"
+    },
+    {
+      "path": "example/strict-fix/baseline/battery_before_fix.py",
+      "sha": "80fd7cbc15f9dd9cee241ced2e75da2ec2c122fe"
+    },
+    {
+      "path": "example/strict-fix/VIOLATING.md",
+      "sha": "83533208e5b1f903068d7c51b17e6fae374ee76c"
+    },
+    {
+      "path": "example/strict-fix/CASE.md",
+      "sha": "9e55970aa5199c140c73ee688769cc5f2e64de7a"
+    },
+    {
+      "path": "scripts/battery.py",
+      "sha": "6db2d269c03cff9d0de3d927b2f416e3316b0844"
+    },
+    {
+      "path": "scripts/capture_check.py",
+      "sha": "8c59096cc10d93800008f0718e23df22c7d2806b"
+    },
+    {
+      "path": "example/DEMO.md",
+      "sha": "680589ac61d54562f78bb7b5342e5cc9bccf8aba"
+    }
+  ],
+  "strict_regression": [
+    {
+      "case": "pre_fix",
+      "reproduction_exit": 0,
+      "stdout": "Observed checker exits: summary=1, diff=0\nPASS: historical bypass reproduced: strict diff accepted the cap violation\nScope: this local CLI behavior only; no external evidence or business outcome was checked.",
+      "checker_exits": {
+        "summary": 1,
+        "strict_diff": 0
+      }
+    },
+    {
+      "case": "released_fixed",
+      "reproduction_exit": 0,
+      "stdout": "Observed checker exits: summary=1, diff=1\nPASS: strict summary and strict diff both rejected the supplied cap violation\nScope: this local CLI behavior only; no external evidence or business outcome was checked.",
+      "checker_exits": {
+        "summary": 1,
+        "strict_diff": 1
+      }
+    }
+  ],
+  "intentional_failure": {
+    "command_display": "python3 -c \"import sys; print('Deliberate failing check'); sys.exit(1)\"",
+    "recorder_process_exit": 1,
+    "receipt_excerpt": {
+      "state": "completed",
+      "command_returncode": 1,
+      "recorder_exit_code": 1
+    },
+    "stdout": "Deliberate failing check\n",
+    "stdout_complete": true,
+    "stderr": "",
+    "errors": []
+  }
+}
