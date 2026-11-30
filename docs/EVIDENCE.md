@@ -25,6 +25,10 @@ value someone typed. It needs Python 3.8+ and no third-party package.
 | `relayed_evidence` | an agent relayed it with `collect.py relay` (only with `--require-fetched`, unless `--allow-relayed`) |
 | `hand_typed_evidence` | an active row cites no token at all (only with `--require-fetched`) |
 
+The optional `Freshness` column declares a source and an as-of date that the
+checker trusts as typed. A fetched token carries its own fetch time from the
+log, so it does not depend on a typed date. Both can be used together.
+
 A log line whose `id` no longer matches its contents stops the check with
 exit 2: someone edited it after collection.
 

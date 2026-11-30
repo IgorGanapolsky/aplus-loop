@@ -2,7 +2,7 @@
 """Validate and summarize the latest A+ Loop Markdown snapshot. Python 3.8+, stdlib only."""
 
 import argparse
-from datetime import datetime, timedelta, timezone
+import datetime
 import hashlib
 import json
 import re
@@ -50,7 +50,8 @@ def load_evidence_log(path):
             raise ValueError("evidence log line {}: record id does not match its contents; "
                              "it was edited after collection".format(number))
         try:
-            record["_fetched"] = datetime.strptime(record["fetched_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            record["_fetched"] = datetime.datetime.strptime(record["fetched_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=datetime.timezone.utc)
             _evidence_value(record["value"])
         except (KeyError, TypeError, ValueError):
             raise ValueError("evidence log line {}: missing fetched_at or numeric value".format(number))
@@ -83,6 +84,8 @@ def columns(header):
             key = "next_action"
         elif name in ("category", "status"):
             key = name
+        elif name in ("freshness", "fresh"):
+            key = "freshness"
         else:
             continue
         if key in result:
@@ -172,6 +175,7 @@ def parse_rows(selected, index, total):
         row["category"] = None if category in UNKNOWN else category
         if row["category"] is not None and row["category"] not in CATEGORIES:
             raise ValueError("line {}: category must be one of {}".format(number, ", ".join(CATEGORIES)))
+        row["freshness"] = row.get("freshness", "")
         row["evidence"] = row.get("evidence", "")
         row["next_action"] = row.get("next_action", "")
         row["line"] = number
@@ -357,6 +361,35 @@ def is_placeholder(value):
             or bool(re.fullmatch(r"<[^>]+>|\[[^]]+\]", normalized)))
 
 
+def parse_freshness(value):
+    """Parse an optional 'source=...; as-of=YYYY-MM-DD; max-age-days=N' cell.
+
+    Returns (None, None) when the cell is empty (no gate), (gate, None) when
+    valid, or (None, message) when malformed. Offline: no network, no clock reads.
+    """
+    if value.strip().lower() in UNKNOWN:
+        return None, None
+    fields = {}
+    for part in value.split(";"):
+        key, equals, text = part.partition("=")
+        if not equals:
+            return None, "freshness cell must use 'source=...; as-of=YYYY-MM-DD; max-age-days=N'"
+        fields[key.strip().lower()] = text.strip()
+    unknown = sorted(set(fields) - {"source", "as-of", "max-age-days"})
+    if unknown:
+        return None, "unknown freshness field: " + ", ".join(unknown)
+    if not fields.get("source"):
+        return None, "freshness needs a source"
+    try:
+        as_of = datetime.date.fromisoformat(fields.get("as-of", ""))
+    except ValueError:
+        return None, "freshness as-of must be an ISO date (YYYY-MM-DD)"
+    if not re.fullmatch(r"\d+", fields.get("max-age-days", "")) or int(fields["max-age-days"]) < 1:
+        return None, "freshness max-age-days must be a positive integer"
+    return {"source": fields["source"], "as_of": as_of, "max_age_days": int(fields["max-age-days"])}, None
+
+
+
 def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days, allow_relayed, now, warn):
     """Return True when the row cites at least one fresh, matching, fetched value."""
     tokens = TOKEN.findall(row["evidence"])
@@ -370,7 +403,7 @@ def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_d
         elif record.get("metric") != metric or _evidence_value(record["value"]) != value:
             warn(row, "evidence_mismatch", "{} does not match the log ({}={})".format(
                 label, record.get("metric"), _evidence_value(record["value"])))
-        elif now - record["_fetched"] > timedelta(days=max_age_days):
+        elif now - record["_fetched"] > datetime.timedelta(days=max_age_days):
             warn(row, "stale_evidence", "{} was fetched {} days ago; the limit is {}".format(
                 label, (now - record["_fetched"]).days, max_age_days))
         elif required and record.get("kind") != "api" and not allow_relayed:
@@ -382,9 +415,11 @@ def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_d
     return fetched
 
 
-def summarize(text, ceiling=19, top=5, revenue_stage=None, evidence=None, require_fetched=False,
+
+def summarize(text, ceiling=19, top=5, revenue_stage=None, today=None, evidence=None, require_fetched=False,
               fetched_categories=None, max_age_days=7, allow_relayed=False, now=None):
     rows, snapshot = parse_tracker(text)
+    today = today or datetime.date.today()
     active = [row for row in rows if row["status"] == "active"]
     graded = [row for row in active if row["grade"] is not None]
     warnings = []
@@ -392,7 +427,7 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None, evidence=None, requir
     def warn(row, code, message):
         warnings.append({"row_id": row["id"], "line": row["line"], "code": code, "message": message})
 
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     fetched_rows = 0
     for row in active:
         if evidence is not None:
@@ -404,6 +439,16 @@ def summarize(text, ceiling=19, top=5, revenue_stage=None, evidence=None, requir
             warn(row, "missing_evidence", "active item needs evidence; empty or placeholder text is insufficient")
         if is_placeholder(row["next_action"]):
             warn(row, "missing_next_action", "active item needs a next action")
+        gate, problem = parse_freshness(row["freshness"])
+        if problem:
+            warn(row, "bad_freshness", problem)
+        elif gate is not None:
+            age = (today - gate["as_of"]).days
+            if age < 0:
+                warn(row, "bad_freshness", "freshness as-of date {} is in the future".format(gate["as_of"]))
+            elif age > gate["max_age_days"]:
+                warn(row, "stale_data", "{} is {} days old (as of {}); the declared maximum is {} days".format(
+                    gate["source"], age, gate["as_of"], gate["max_age_days"]))
         if revenue_stage is not None:
             category = row["category"]
             if category is None:
@@ -452,6 +497,13 @@ def positive_integer(value):
     return result
 
 
+def date_argument(value):
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be an ISO date (YYYY-MM-DD)")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog="Exit codes: 0 report, 1 incomplete cycle or strict row warnings, 2 input/usage error.")
     parser.add_argument("tracker", type=Path, help="Markdown tracker to read; the last recognized snapshot is selected")
@@ -466,6 +518,7 @@ def main(argv=None):
     parser.add_argument("--fetched-categories", metavar="LIST", help="comma-separated categories that need fetched evidence (default: all)")
     parser.add_argument("--max-age-days", type=positive_integer, default=7, metavar="N", help="fetched values older than N days are stale (default: 7)")
     parser.add_argument("--allow-relayed", action="store_true", help="accept values an agent relayed with collect.py relay as fetched")
+    parser.add_argument("--today", type=date_argument, metavar="YYYY-MM-DD", help="date used for freshness checks (default: today's local date); makes a check repeatable")
     parser.add_argument("--json", action="store_true", help="print a machine-readable report")
     args = parser.parse_args(argv)
     if args.require_fetched and args.evidence_log is None:
@@ -481,8 +534,8 @@ def main(argv=None):
         evidence = load_evidence_log(args.evidence_log) if args.evidence_log else None
         result = check_cycle(text) if args.check_cycle else None
         try:
-            report = summarize(text, args.ceiling, args.top, args.revenue_stage, evidence, args.require_fetched,
-                               categories, args.max_age_days, args.allow_relayed)
+            report = summarize(text, args.ceiling, args.top, args.revenue_stage, args.today, evidence,
+                               args.require_fetched, categories, args.max_age_days, args.allow_relayed)
         except ValueError:
             if result is None or args.strict or args.revenue_stage is not None or args.diff or evidence is not None:
                 raise
