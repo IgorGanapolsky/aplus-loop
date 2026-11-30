@@ -257,6 +257,9 @@ class FetchedEvidenceTests(unittest.TestCase):
                                               "evidence_not_in_log"])
         result, report = self.battery(rows, "--require-fetched", "--allow-relayed", "--max-age-days", "30")
         self.assertEqual(self.codes(report), ["evidence_mismatch", "evidence_not_in_log"])
+        # The category filter limits the fetched requirement, not the integrity checks.
+        result, report = self.battery(rows, "--require-fetched", "--fetched-categories", "monetization")
+        self.assertEqual(self.codes(report), ["evidence_mismatch", "stale_evidence", "evidence_not_in_log"])
 
     def test_edited_log_is_rejected(self):
         token = self.record()

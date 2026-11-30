@@ -360,6 +360,7 @@ def is_placeholder(value):
 def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_days, allow_relayed, now, warn):
     """Return True when the row cites at least one fresh, matching, fetched value."""
     tokens = TOKEN.findall(row["evidence"])
+    required = require_fetched and (fetched_categories is None or row["category"] in fetched_categories)
     fetched = False
     for metric, value, short in tokens:
         record = evidence.get(short)
@@ -372,12 +373,11 @@ def check_evidence(row, evidence, require_fetched, fetched_categories, max_age_d
         elif now - record["_fetched"] > timedelta(days=max_age_days):
             warn(row, "stale_evidence", "{} was fetched {} days ago; the limit is {}".format(
                 label, (now - record["_fetched"]).days, max_age_days))
-        elif require_fetched and record.get("kind") != "api" and not allow_relayed:
+        elif required and record.get("kind") != "api" and not allow_relayed:
             warn(row, "relayed_evidence", "{} was relayed by an agent, not fetched from the source".format(label))
         else:
             fetched = True
-    applies = fetched_categories is None or row["category"] in fetched_categories
-    if require_fetched and applies and not tokens:
+    if required and not tokens:
         warn(row, "hand_typed_evidence", "evidence has no fetched value; run collect.py and cite its auto: token")
     return fetched
 
