@@ -520,7 +520,86 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in report["changes"]["added"]], [5])
 
 
+FRESH_HEADER = "| # | Item | Grade | Evidence | Next move | Category | Status | Freshness |\n|---|---|---|---|---|---|---|---|\n"
+
+
+class FreshnessTests(unittest.TestCase):
+    def run_fresh(self, cell, today="2026-11-30", extra=()):
+        row = "| 1 | Catalog | 40 | Synthetic page | Refresh | product | active | {} |\n".format(cell)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tracker.md"
+            path.write_text(FRESH_HEADER + row, encoding="utf-8")
+            args = [sys.executable, str(SCRIPT), str(path), "--strict", "--json", *extra]
+            if today:
+                args += ["--today", today]
+            result = subprocess.run(args, capture_output=True, text=True, check=False)
+        return result, json.loads(result.stdout)
+
+    def codes(self, report):
+        return [warning["code"] for warning in report["warnings"]]
+
+    def test_stale_source_fails_strict(self):
+        result, report = self.run_fresh("source=catalog; as-of=2026-11-03; max-age-days=7")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.codes(report), ["stale_data"])
+
+    def test_boundary_age_passes(self):
+        result, report = self.run_fresh("source=catalog; as-of=2026-11-23; max-age-days=7")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(report["warnings"], [])
+
+    def test_one_day_over_the_limit_fails(self):
+        result, report = self.run_fresh("source=catalog; as-of=2026-11-22; max-age-days=7")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.codes(report), ["stale_data"])
+
+    def test_empty_cell_means_no_gate(self):
+        result, report = self.run_fresh("")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_malformed_cells_warn(self):
+        for cell in ("catalog", "source=catalog; as-of=2026-13-40; max-age-days=7",
+                     "source=catalog; as-of=2026-11-03; max-age-days=0",
+                     "source=catalog; as-of=2026-11-03", "as-of=2026-11-03; max-age-days=7",
+                     "source=catalog; as-of=2026-11-03; max-age-days=7; extra=1"):
+            result, report = self.run_fresh(cell)
+            self.assertEqual(result.returncode, 1, cell)
+            self.assertEqual(self.codes(report), ["bad_freshness"], cell)
+
+    def test_future_as_of_warns(self):
+        result, report = self.run_fresh("source=catalog; as-of=2026-12-05; max-age-days=7")
+        self.assertEqual(self.codes(report), ["bad_freshness"])
+
+    def test_inactive_row_is_not_gated(self):
+        row = "| 1 | Catalog | 40 | Synthetic | Refresh | product | retired | source=c; as-of=2020-01-01; max-age-days=1 |\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tracker.md"
+            path.write_text(FRESH_HEADER + row, encoding="utf-8")
+            result = subprocess.run([sys.executable, str(SCRIPT), str(path), "--strict", "--today", "2026-11-30"],
+                                    capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_trackers_without_the_column_are_unchanged(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(SCRIPT.parents[1] / "example" / "synthetic-cycle" / "TRACKER.md"), "--strict", "--revenue-stage", "zero"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_bad_today_is_a_usage_error(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), str(SCRIPT), "--today", "yesterday"],
+                                capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+
+    def test_example_is_stale_then_fresh(self):
+        example = SCRIPT.parents[1] / "example" / "freshness" / "TRACKER.md"
+        stale = subprocess.run([sys.executable, str(SCRIPT), str(example), "--strict", "--today", "2026-11-30"],
+                               capture_output=True, text=True, check=False)
+        self.assertEqual(stale.returncode, 1)
+        self.assertIn("27 days old", stale.stdout)
+        fresh = subprocess.run([sys.executable, str(SCRIPT), str(example), "--strict", "--today", "2026-11-09"],
+                               capture_output=True, text=True, check=False)
+        self.assertEqual(fresh.returncode, 0, fresh.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
-
 
