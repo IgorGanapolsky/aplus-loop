@@ -7,7 +7,14 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
-No unreleased changes recorded.
+- Optional `Freshness` column (`source=...; as-of=YYYY-MM-DD; max-age-days=N`) and
+  `--today` flag: `--strict` now warns on stale or malformed freshness cells.
+  Trackers without the column are unaffected. Offline; the as-of date is trusted.
+- Added fictional examples for a stale-data check and for a cycle that ends with
+  no change to the outcome, a CYCLE_RECORD section on recording that result,
+  and a design note (docs/RUN_EVIDENCE.md) for a possible opt-in evidence
+  runner. No command-running code was added.
+- The CI starter has a commented daily schedule example.
 
 ## v0.3.0 — 2026-11-30
 
