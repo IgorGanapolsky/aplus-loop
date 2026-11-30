@@ -26,7 +26,8 @@ Use the loop alongside your execution workflow and existing tests:
 | Layer | What to use | What it establishes | What it does not establish |
 | :--- | :--- | :--- | :--- |
 | **Execution continuity** | Your agent's execution loop | Work continued under that loop's controls | That the result solved the intended problem |
-| **Observed behavior** | The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
+| **Observed behavior** | `Freshness` column with `--strict` | A row's declared as-of date is within its declared maximum age, compared offline with today's date. | That the data source was actually read or is current. |
+| The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
 | **Outcome record** | **A+ Loop** | The supplied tracker and cycle record satisfy the requested validation rules | Evidence authenticity, a true reported verdict, or causality |
 
 The workflow asks you to inspect evidence. The validator cannot establish that
@@ -236,6 +237,8 @@ installer above, or use the standalone prompts with your existing tools:
 
 - **Reproducible engineering case:** [strict-diff validation](example/strict-fix/CASE.md),
   with a vendored pre-fix checker, a runnable check in both directions, and stated limits.
+- **Freshness gate:** [stale catalog example](example/freshness/TRACKER.md); the strict check fails until the as-of date is updated. Invented data.
+- **A cycle with no change:** [outreach stages](example/outreach-stages/TRACKER.md) ends with the outcome unchanged. Invented data.
 - **Fictional operating cycle:** [synthetic cycle](example/synthetic-cycle/CYCLE.md).
   Its observations are explicitly invented teaching data, not user outcomes.
 - **Non-code metric:** [reply-time cycle](example/reply-time/TRACKER.md), a complete
