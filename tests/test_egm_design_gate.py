@@ -172,6 +172,19 @@ class GateTest(unittest.TestCase):
             self.assertIn("docs/designs/x", msg)
 
 
+    def test_legacy_review_with_nogo_verdict_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = Path(root, "docs", "designs")
+            d.mkdir(parents=True)
+            (d / "old.md").write_text("# old\n")
+            (d / "old.review.md").write_text("EGM verdict: NO-GO (open blockers: 1)\nEGM plugin: x\n")
+            self.assertIn("NO-GO", gate.check_local("docs/designs/old.md", Path(root)))
+            (d / "old.review.md").write_text("EGM verdict: GO (open blockers: 0)\n")
+            self.assertIsNone(gate.check_local("docs/designs/old.md", Path(root)))
+            (d / "old.review.md").write_text("# review without a verdict line\n")
+            self.assertIsNone(gate.check_local("docs/designs/old.md", Path(root)))
+
+
 class CheckRangeTest(unittest.TestCase):
     """Direct pushes to main: commit messages stand in for the PR body."""
 

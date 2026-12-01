@@ -67,6 +67,19 @@ def code_lines(files: list[dict]) -> int:
     return sum(int(f.get("additions", 0)) + int(f.get("deletions", 0)) for f in files if is_code(f.get("filename", "")))
 
 
+NOGO_RE = re.compile(r"^EGM verdict: NO-GO\b")
+
+
+def legacy_review_ok(text: str) -> bool:
+    """A legacy <name>.review.md passes unless its head records a NO-GO verdict.
+
+    Older reviews carry no verdict line and still count; a retroactive review
+    that says NO-GO keeps the design out until its blockers are fixed.
+    """
+    head = [l.strip() for l in text.splitlines() if l.strip()][:VERDICT_LINES]
+    return not any(NOGO_RE.match(l) for l in head)
+
+
 def design_status(names: set[str], report_text: str, legacy_review: bool) -> str | None:
     """Return None when the design is ready, else the reason it is not.
 
@@ -96,8 +109,13 @@ def check_local(rel: str, root: Path) -> str | None:
     if not path.exists():
         return f"Design path {rel} is not in this branch. Commit the design folder with the PR."
     if path.is_file():
-        legacy = any(path.with_name(path.stem + sfx).is_file() for sfx in (".review.md", "-review.md"))
-        return None if legacy else f"{rel} is a single file with no {path.stem}.review.md beside it"
+        reviews = [path.with_name(path.stem + sfx) for sfx in (".review.md", "-review.md")]
+        reviews = [r for r in reviews if r.is_file()]
+        if not reviews:
+            return f"{rel} is a single file with no {path.stem}.review.md beside it"
+        if not all(legacy_review_ok(r.read_text(errors="replace")) for r in reviews):
+            return f"{rel}: its review says EGM verdict: NO-GO. Fix the blockers and update the review first."
+        return None
     names = {p.name for p in path.iterdir() if p.is_file()}
     report = path / "consolidated_review_report.md"
     why = design_status(names, report.read_text(errors="replace") if report.is_file() else "", False)
@@ -205,10 +223,12 @@ def remote_design_ok(api: Api, rel: str, ref: str) -> bool:
         stem = rel[:-3] if rel.lower().endswith(".md") else rel
         for sfx in (".review.md", "-review.md"):
             try:
-                api.call(f"/contents/{urllib.parse.quote(stem + sfx)}{q}")
-                return True
+                blob = api.call(f"/contents/{urllib.parse.quote(stem + sfx)}{q}")
             except urllib.error.URLError:
-                pass
+                continue
+            import base64
+            text = base64.b64decode((blob or {}).get("content", "") or "").decode(errors="replace")
+            return legacy_review_ok(text)
         return False
     names = {i["name"] for i in listing if i.get("type") == "file"}
     text = ""
