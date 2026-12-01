@@ -183,9 +183,12 @@ def range_files(base: str, head: str, root: Path) -> list:
 def head_designs(head: str, root: Path, dest: Path) -> Path:
     """Export docs/designs as it is in commit `head` into dest; return dest as the root."""
     (dest / "docs" / "designs").mkdir(parents=True)
-    ls = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", "--name-only", head, "--", "docs/designs"],
+    ls = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", head, "--", "docs/designs"],
                         check=True, capture_output=True, text=True).stdout
-    for name in filter(None, ls.split("\0")):
+    for entry in filter(None, ls.split("\0")):
+        meta, name = entry.split("\t", 1)
+        if meta.split()[0] not in ("100644", "100755"):  # symlinks and submodules never count as reviews
+            continue
         blob = subprocess.run(["git", "-C", str(root), "show", f"{head}:{name}"],
                               check=True, capture_output=True).stdout
         out = dest / name

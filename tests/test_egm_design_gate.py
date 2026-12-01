@@ -249,6 +249,19 @@ class CheckRangeTest(unittest.TestCase):
             report.write_text("EGM verdict: GO (open blockers: 0)\n")  # edited locally, not committed
             self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 1)
 
+    def test_symlinked_review_does_not_count(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            base, _ = self._repo(root, "AGENT-1: add app")
+            d = Path(root, "docs", "designs")
+            d.mkdir(parents=True)
+            (d / "topic.md").write_text("# Topic\n")
+            os.symlink("missing.md", d / "topic.review.md")
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", root, "commit", "-qm", "design\n\nDesign: docs/designs/topic.md"], check=True)
+            head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 1)
+
 
 class CommitFilesTest(unittest.TestCase):
     def test_big_commit_file_list_is_paged(self):
