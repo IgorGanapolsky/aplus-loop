@@ -648,7 +648,9 @@ def collect_github_downloads(repo, asset_pattern=r"\.dmg$", days=1):
     if os.environ.get("GITHUB_TOKEN", "").strip():
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"].strip()
     digest, total, assets, releases, page = hashlib.sha256(), 0, 0, 0, 1
-    while page <= 20:
+    while True:
+        if page > 1000:
+            raise CollectError("more than 100,000 releases; refusing to save a partial total")
         base = os.environ.get("APLUS_GITHUB_API_BASE", "https://api.github.com").rstrip("/")
         raw = http_get("{}/repos/{}/releases?per_page=100&page={}".format(base, repo, page), headers)
         digest.update(raw)

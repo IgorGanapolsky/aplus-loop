@@ -83,6 +83,28 @@ class FunnelScoring(unittest.TestCase):
         self.assertIn("Restore the data", result["action"])
         by_id = {row["id"]: row for row in result["stages"]}
         self.assertIsNone(by_id["download"]["value"])
+        self.assertIsNone(result["overall"])
+
+    def test_edited_record_is_rejected(self):
+        write_log(self.log, FULL)
+        lines = self.log.read_text().splitlines()
+        record = json.loads(lines[0])
+        record["value"] = 3000
+        lines[0] = json.dumps(record, sort_keys=True)
+        self.log.write_text("\n".join(lines) + "\n")
+        with self.assertRaises(funnel.FunnelError):
+            funnel.latest_records(self.log)
+
+    def test_dip_and_recovery_is_not_a_stall(self):
+        history = Path(self.tmp.name) / "history.jsonl"
+        def entry(day, value):
+            return {"scored_at": "2026-11-{:02d}T12:00:00Z".format(day) if day < 31 else "2026-12-01T12:00:00Z",
+                    "bottleneck": "visitors", "stages": [{"id": "visitors", "value": value}]}
+        result = entry(31, 41)
+        history.write_text("\n".join(json.dumps(e) for e in [entry(20, 41), entry(26, 70)]) + "\n")
+        self.assertFalse(funnel.stalled(history, result, 7))
+        history.write_text("\n".join(json.dumps(e) for e in [entry(20, 41), entry(26, 41)]) + "\n")
+        self.assertTrue(funnel.stalled(history, result, 7))
 
     def test_stale_metric_is_unknown(self):
         write_log(self.log, FULL, fetched=datetime(2026, 11, 28, 11, 17, tzinfo=timezone.utc))

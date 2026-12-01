@@ -29,7 +29,8 @@ Exit codes: 0 scored, 1 a stage is unknown or the spec/log is unusable, 2 usage.
 """
 
 import argparse
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -75,6 +76,13 @@ def load_spec(path):
     return spec
 
 
+def record_id(record):
+    """Same id rule as collect.py: SHA-256 of the record without its id, canonical JSON."""
+    body = {key: value for key, value in record.items() if key != "id"}
+    text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def latest_records(log_path):
     latest = {}
     try:
@@ -90,6 +98,9 @@ def latest_records(log_path):
             metric = record["metric"]
         except (ValueError, KeyError, TypeError):
             raise FunnelError("{} line {} is not an evidence record".format(log_path, number))
+        if record.get("id") != record_id(record):
+            raise FunnelError("{} line {} was changed after collection (its id does not match)".format(
+                log_path, number))
         current = latest.get(metric)
         if current is None or fetched >= parse_time(current["fetched_at"]):
             latest[metric] = record
@@ -135,7 +146,8 @@ def score_funnel(spec, latest, now, today=None):
 
     unknown = [row for row in stages if row["state"] == "unknown"]
     known = [row["score"] for row in stages if row["score"] is not None]
-    overall = int(round(sum(known) / len(stages))) if known else None
+    # Unknown is never zero: with any stage unknown there is no overall score.
+    overall = None if unknown else int(round(sum(known) / len(stages)))
     capped = False
     last = stages[-1]
     if overall is not None and (last["value"] is None or last["value"] <= 0) and overall > REVENUE_CAP:
@@ -181,8 +193,11 @@ def stalled(history_path, result, days):
         return None
 
     recent = [e for e in entries if parse_time(e["scored_at"]) > since]
-    return (old.get("bottleneck") == result["bottleneck"] and value_of(old) == value_of(result)
-            and all(e.get("bottleneck") == result["bottleneck"] for e in recent))
+    target = value_of(result)
+    if target is None or old.get("bottleneck") != result["bottleneck"] or value_of(old) != target:
+        return False
+    # Every score in between must show the same bottleneck at the same value; a dip and recovery is movement.
+    return all(e.get("bottleneck") == result["bottleneck"] and value_of(e) == target for e in recent)
 
 
 def render(result):
