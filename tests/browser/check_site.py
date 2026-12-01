@@ -118,6 +118,8 @@ def check_page(page, url, width, height, output, name, expected_output):
     require(page.url.endswith("#first-check"), "Primary action did not navigate to the first check")
     top = page.locator("#check-title").bounding_box()["y"]
     require(0 <= top < height / 2, "First-check heading is not visible after navigation")
+    # Let the anchor scroll paint before saving the viewport evidence.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     page.screenshot(path=str(output / (name + "-first-check.png")))
     require(not errors, "Browser errors: " + repr(errors))
     return metrics
