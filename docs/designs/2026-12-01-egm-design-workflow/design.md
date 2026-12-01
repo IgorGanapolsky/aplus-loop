@@ -694,3 +694,7 @@ The workflow is
     caller PRs merge, dispatch it once in one caller repo as well; that
     exercises the pin and sha256 path end to end.
 5.  Resolve Q1 in a new cloud session, as Q1 describes.
+
+## Addendum (2026-12-01, after merge): ThumbGate scope
+
+While this design was in review, ThumbGate adopted its own Elephant-Goldfish gate (ThumbGate #5515: the `design-review` check, a `Design-Doc:` line and a GO stamp, required for 20+ lines on gate, release and billing paths, with EGM vendored). Two rules in one repo would confuse agents, so the rollout leaves ThumbGate out: it gets neither the `egm-run` skill nor the caller workflow. ThumbGate #5517 only points its task hook at `/design-review`. Items 5 to 12 now apply to `dayglass` and `dayglass-mac`, and G6 coverage is read from the scoreboards of aplus-loop, dayglass and dayglass-mac.
