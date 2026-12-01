@@ -27,11 +27,12 @@ never a silent skip. The good rows are still scanned.
 ```sh
 python3 scripts/followup.py scan leads.csv              # queue drafts for stale leads
 python3 scripts/followup.py list                        # read them
-python3 scripts/followup.py decide c352a3b0c8ba --approve   # or --reject
+python3 scripts/followup.py decide ID --approve   # ID from list; or --reject
 ```
 
 - `drafted` and `approved` leads are waiting on the owner, so the queue gets a
-  reminder for the owner, not a message to the lead.
+  reminder for the owner, not a message to the lead. A reminder does not count
+  toward `followups_sent`.
 - `sent`, `reply` and `call` leads get a short draft to the lead: a nudge after
   no reply, a call offer after a reply, an order ask after a call.
 - A lead is queued once per stage and stage date, so running `scan` every cycle

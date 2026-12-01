@@ -264,7 +264,10 @@ def main(argv=None):
             append(args.queue, [{"type": "decision", "id": args.id, "decision": decision,
                                  "decided_at": iso(utc_now()), "note": args.note}])
             print("{} {}. Nothing was sent.".format(decision, args.id))
-            if args.approve:
+            if args.approve and entries[args.id]["kind"] == "owner_reminder":
+                print("Act on it yourself, then update the lead's stage and set stage_date to that day. "
+                      "Leave followups_sent as it is: a reminder is not a follow-up.")
+            elif args.approve:
                 print("Send it yourself, then set the lead's stage_date to the send day "
                       "and add 1 to followups_sent.")
             return 0
@@ -298,8 +301,8 @@ def main(argv=None):
             len(leads), today.isoformat(), counts.get("queued", 0), counts.get("already_queued", 0),
             counts.get("fresh", 0), counts.get("limit_reached", 0),
             ", {} dated in the future".format(counts["future_date"]) if counts.get("future_date") else ""))
-        print("{} Nothing was sent; approve with: followup.py decide ID --approve".format(
-            "Dry run: queue not written." if args.dry_run else "Queue: {}.".format(args.queue)))
+        print("{} Nothing was sent; approve with: followup.py --queue {} decide ID --approve".format(
+            "Dry run: queue not written." if args.dry_run else "Queue: {}.".format(args.queue), args.queue))
         for error in errors:
             print("error: {}".format(error), file=sys.stderr)
     return 1 if errors else 0

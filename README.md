@@ -144,8 +144,8 @@ funnel stage, from named buyer to paid order, each counted from its own record.
 
 ### Follow up on leads that went quiet
 
-`followup.py scan leads.csv` finds every lead whose outreach stage has not
-changed for 3 or more days, drafts one follow-up, and queues it as
+`followup.py scan leads.csv` finds open leads (not paid, lost or declined, and
+under the follow-up limit) whose outreach stage has not changed for 3 or more days, drafts one follow-up, and queues it as
 `pending_approval`. It never sends: there is no network code, and the owner
 approves or rejects each draft with `followup.py decide ID`, then sends it
 themselves. [Leads file, options and limits](docs/FOLLOWUPS.md).

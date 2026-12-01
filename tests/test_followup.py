@@ -178,6 +178,18 @@ class DecideTests(unittest.TestCase):
             self.assertEqual([line.get("type") for line in lines], ["followup", "decision"])
             self.assertEqual(lines[0]["status"], "pending_approval")
 
+    def test_owner_reminder_approval_does_not_count_as_a_follow_up(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queue = Path(directory) / "q.jsonl"
+            leads = Path(directory) / "leads.csv"
+            leads.write_text(HEADER + "Bo,approved,2026-11-20,email,b@example.com,,0\n", encoding="utf-8")
+            scanned = run("--queue", str(queue), "scan", str(leads), "--today", "2026-12-01")
+            self.assertIn("--queue {} decide ID".format(queue), scanned.stdout)
+            entry = json.loads(queue.read_text(encoding="utf-8").splitlines()[0])
+            approved = run("--queue", str(queue), "decide", entry["id"], "--approve")
+            self.assertIn("Leave followups_sent as it is", approved.stdout)
+            self.assertNotIn("add 1 to followups_sent", approved.stdout)
+
     def test_source_has_no_sending_code(self):
         source = SCRIPT.read_text(encoding="utf-8")
         for forbidden in ("smtplib", "urllib", "http.client", "socket", "requests", "subprocess"):
