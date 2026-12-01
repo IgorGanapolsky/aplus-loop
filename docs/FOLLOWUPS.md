@@ -13,7 +13,7 @@ A CSV with one row per named lead. Update a row when the lead moves.
 | Column | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | The person, as you would greet them |
-| `stage` | yes | `drafted`, `approved`, `sent`, `reply`, `call`, `paid`, or `lost` / `declined` / `done` |
+| `stage` | yes | `prospect`, `drafted`, `approved`, `sent`, `reply`, `call`, `paid`, or `lost` / `declined` / `done` |
 | `stage_date` | yes | `YYYY-MM-DD`, the day the lead reached this stage |
 | `channel`, `contact` | no | Where the message goes (email address, LinkedIn, Bluesky) |
 | `context` | no | What your last message was about, used in the draft |
@@ -57,5 +57,7 @@ addresses, so keep it out of version control.
 - Calendar days by default; holidays are not skipped.
 - The default drafts are plain and short. Edit them before approving, or give
   your own with `--templates`.
+
+New prospects, first messages and the weekly scorecard: [REVENUE_LOOP.md](REVENUE_LOOP.md).
 
 Synthetic example: [example/followups](../example/followups/README.md).

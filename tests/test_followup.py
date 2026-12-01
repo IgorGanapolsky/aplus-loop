@@ -190,6 +190,14 @@ class DecideTests(unittest.TestCase):
             self.assertIn("Leave followups_sent as it is", approved.stdout)
             self.assertNotIn("add 1 to followups_sent", approved.stdout)
 
+    def test_approve_hint_quotes_a_queue_path_with_spaces(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queue = Path(directory) / "my queue.jsonl"
+            leads = Path(directory) / "leads.csv"
+            leads.write_text(HEADER + "Ada,sent,2026-11-20,email,a@example.com,,0\n", encoding="utf-8")
+            scanned = run("--queue", str(queue), "scan", str(leads), "--today", "2026-12-01")
+            self.assertIn("--queue '{}' decide ID".format(queue), scanned.stdout)
+
     def test_source_has_no_sending_code(self):
         source = SCRIPT.read_text(encoding="utf-8")
         for forbidden in ("smtplib", "urllib", "http.client", "socket", "requests", "subprocess"):

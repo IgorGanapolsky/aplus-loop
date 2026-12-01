@@ -150,6 +150,17 @@ under the follow-up limit) whose outreach stage has not changed for 3 or more da
 approves or rejects each draft with `followup.py decide ID`, then sends it
 themselves. [Leads file, options and limits](docs/FOLLOWUPS.md).
 
+### Score the week by money and replies
+
+`scorecard.py leads.csv` opens with one line, such as `Week ending 2026-12-01:
+0 paid orders ($0.00), 0 replies from named leads. Nothing moved.`, then the
+funnel and the weekly outreach quota. Paid orders and replies make up 75 of
+the 100 points, so a busy week with no buyer scores 25 at most. New leads start
+at stage `prospect` with an optional `first_message` that is queued for
+approval. The [weekly revenue cycle](prompts/weekly-revenue-cycle.md) prompt
+adds sourced prospects, writes first messages into the queue and proposes one
+checkout experiment. [Scoring, columns and limits](docs/REVENUE_LOOP.md).
+
 ### Hold back "done" until there is a receipt
 
 `claim_gate.py` is an optional Claude Code Stop hook. When the agent's final

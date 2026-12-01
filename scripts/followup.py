@@ -19,9 +19,13 @@ Commands:
   decide ID        record --approve or --reject for one queued draft
 
 Leads CSV columns: name, stage, stage_date (YYYY-MM-DD) are required; channel,
-contact, context and followups_sent are optional. Stages, in order: drafted,
-approved, sent, reply, call, paid. Leads at paid, lost, declined or done are
-never followed up.
+contact, context, followups_sent, source, added (YYYY-MM-DD) and first_message
+are optional. Stages, in order: prospect, drafted, approved, sent, reply, call,
+paid. Leads at paid, lost, declined or done are never followed up.
+
+A ``prospect`` is queued on the first scan, without waiting: with a
+``first_message`` the queue holds that message for approval, and without one it
+holds a reminder to write it.
 """
 
 import argparse
@@ -29,17 +33,20 @@ import csv
 from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
+import shlex
 from pathlib import Path
 import sys
 
 
 DEFAULT_QUEUE = Path(".aplus/outbox/followups.jsonl")
-STAGES = ("drafted", "approved", "sent", "reply", "call", "paid")
+STAGES = ("prospect", "drafted", "approved", "sent", "reply", "call", "paid")
 TERMINAL = {"paid", "lost", "declined", "done"}
 # Stages where the owner, not the lead, is the one holding things up. The queue
 # gets a reminder for the owner instead of a message to the lead.
-OWNER_STAGES = {"drafted", "approved"}
+OWNER_STAGES = {"prospect", "drafted", "approved"}
 TEMPLATES = {
+    "prospect": "Reminder for you, not {first_name}: {name} is a new prospect with no first message yet. "
+                "Write one about {context}, or drop the lead.",
     "drafted": "Reminder for you, not {first_name}: the draft to {name} has waited {days} days for your "
                "approval. Approve it, edit it, or drop the lead.",
     "approved": "Reminder for you, not {first_name}: the approved message to {name} has not been sent "
@@ -119,7 +126,18 @@ def read_leads(path):
             if not sent.isdigit():
                 errors.append("{}: followups_sent {!r} is not a whole number".format(where, sent))
                 continue
-            row.update(stage=stage, stage_date=stage_date, followups_sent=int(sent))
+            added = None
+            if row.get("added"):
+                try:
+                    added = parse_day(row["added"], where)
+                except LeadError:
+                    errors.append("{}: added {!r} is not YYYY-MM-DD".format(where, row["added"]))
+                    continue
+            if row.get("first_message") and stage != "prospect":
+                errors.append("{}: first_message is only used at stage prospect; clear it once the lead "
+                              "moves on".format(where))
+                continue
+            row.update(stage=stage, stage_date=stage_date, followups_sent=int(sent), added=added)
             leads.append(row)
     return leads, errors
 
@@ -128,6 +146,9 @@ def entry_id(lead):
     # The contact keeps two people with the same name apart.
     key = "\x1f".join((lead["name"].lower(), lead.get("contact", "").lower(), lead["stage"],
                         lead["stage_date"].isoformat()))
+    if lead["stage"] == "prospect" and lead.get("first_message"):
+        # Writing the first message after a reminder queues the message itself.
+        key += "\x1f" + lead["first_message"]
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
@@ -184,20 +205,25 @@ def scan(leads, today, threshold, queued, max_followups=1, business_days=False, 
         base = {"lead": lead["name"], "stage": lead["stage"], "days": days, "id": identifier}
         if days < 0:
             report.append(dict(base, result="future_date"))
-        elif days < threshold:
+        elif days < threshold and lead["stage"] != "prospect":
             report.append(dict(base, result="fresh"))
         elif identifier in queued:
             report.append(dict(base, result="already_queued"))
         elif lead["stage"] not in OWNER_STAGES and lead["followups_sent"] >= max_followups:
             report.append(dict(base, result="limit_reached"))
         else:
+            first = lead["stage"] == "prospect" and lead.get("first_message")
+            if first:
+                kind, draft = "first_message", lead["first_message"].replace("\\n", "\n")
+            else:
+                kind = "owner_reminder" if lead["stage"] in OWNER_STAGES else "message_to_lead"
+                draft = draft_text(lead, days, templates)
             entry = {"type": "followup", "id": identifier, "queued_at": iso(now), "lead": lead["name"],
                      "contact": lead.get("contact", ""), "channel": lead.get("channel", ""),
                      "stage": lead["stage"], "stage_date": lead["stage_date"].isoformat(),
                      "days_without_change": days, "day_unit": "business" if business_days else "calendar",
-                     "kind": "owner_reminder" if lead["stage"] in OWNER_STAGES else "message_to_lead",
-                     "draft": draft_text(lead, days, templates), "status": "pending_approval",
-                     "sent": False}
+                     "kind": kind, "draft": draft, "source": lead.get("source", ""),
+                     "status": "pending_approval", "sent": False}
             new.append(entry)
             queued[identifier] = entry
             report.append(dict(base, result="queued"))
@@ -267,6 +293,9 @@ def main(argv=None):
             if args.approve and entries[args.id]["kind"] == "owner_reminder":
                 print("Act on it yourself, then update the lead's stage and set stage_date to that day. "
                       "Leave followups_sent as it is: a reminder is not a follow-up.")
+            elif args.approve and entries[args.id]["kind"] == "first_message":
+                print("Send it yourself, then set the lead's stage to sent, stage_date to the send day, "
+                      "and clear first_message.")
             elif args.approve:
                 print("Send it yourself, then set the lead's stage_date to the send day "
                       "and add 1 to followups_sent.")
@@ -302,7 +331,8 @@ def main(argv=None):
             counts.get("fresh", 0), counts.get("limit_reached", 0),
             ", {} dated in the future".format(counts["future_date"]) if counts.get("future_date") else ""))
         print("{} Nothing was sent; approve with: followup.py --queue {} decide ID --approve".format(
-            "Dry run: queue not written." if args.dry_run else "Queue: {}.".format(args.queue), args.queue))
+            "Dry run: queue not written." if args.dry_run else "Queue: {}.".format(args.queue),
+            shlex.quote(str(args.queue))))
         for error in errors:
             print("error: {}".format(error), file=sys.stderr)
     return 1 if errors else 0

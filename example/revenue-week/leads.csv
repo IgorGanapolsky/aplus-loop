@@ -1,0 +1,6 @@
+name,stage,stage_date,channel,contact,context,followups_sent,source,added,first_message
+Ana Ruiz,sent,2026-11-20,email,ana@example.com,a 20-minute review of your agent logs,0,https://example.com/ana-post,2026-11-18,
+Ben Osei,reply,2026-11-27,email,ben@example.com,the referral offer,1,https://example.com/ben-guide,2026-11-10,
+Cara Lind,sent,2026-11-26,LinkedIn,,the pilot,0,https://example.com/cara-talk,2026-11-25,
+Dev Patel,prospect,2026-11-29,email,dev@example.com,his post about agents freezing a Mac mini,0,https://example.com/dev-post,2026-11-29,"Hi Dev, I read your post about the Mac mini freezing. I build a guard that stops runaway agent processes. Worth a 20-minute look at your logs?"
+Eli Moss,prospect,2026-11-30,,,a public complaint about agents reading SSH keys,0,https://example.com/eli-thread,2026-11-30,
