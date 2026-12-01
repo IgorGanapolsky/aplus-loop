@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -149,6 +150,28 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def range_files(base: str, head: str, root: Path) -> list:
+    out = subprocess.run(["git", "-C", str(root), "diff", "--numstat", "--no-renames", f"{base}..{head}"],
+                         check=True, capture_output=True, text=True).stdout
+    files = []
+    for line in out.splitlines():
+        add, dele, name = line.split("\t", 2)
+        files.append({"filename": name, "additions": int(add) if add.isdigit() else 0,
+                      "deletions": int(dele) if dele.isdigit() else 0})
+    return files
+
+
+def cmd_check_range(args: argparse.Namespace) -> int:
+    """Direct pushes to main (no PR): the commit messages in base..head play the PR body."""
+    root = Path(args.root)
+    body = subprocess.run(["git", "-C", str(root), "log", "--format=%B", f"{args.base}..{args.head}"],
+                          check=True, capture_output=True, text=True).stdout
+    ok, msg = evaluate(body, "", range_files(args.base, args.head, root), root)
+    print(("PASS " if ok else "FAIL ") + msg)
+    _summary(f"### Elephant-Goldfish design gate (push)\n\n{'Pass' if ok else 'Fail'}: {msg}")
+    return 0 if ok else 1
+
+
 class Api:
     def __init__(self, token: str, repo: str):
         self.token, self.base = token, f"https://api.github.com/repos/{repo}"
@@ -199,37 +222,49 @@ def remote_design_ok(api: Api, rel: str, ref: str) -> bool:
 def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
     api = api or Api(os.environ["GH_TOKEN"], os.environ["REPO"])
     since = (datetime.now(timezone.utc) - timedelta(days=args.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    merged = []
-    for pr in api.pages("/pulls?state=closed&sort=updated&direction=desc"):
-        if pr["updated_at"] < since:
-            break
-        if pr.get("merged_at") and pr["merged_at"] >= since:
-            merged.append(pr)
+    items = []  # (label, login, is_bot, body, ref, files_fn)
+    if getattr(args, "mode", "prs") == "commits":  # repos that push straight to main
+        for c in api.pages(f"/commits?since={since}"):
+            if len(c.get("parents") or []) > 1:
+                continue
+            login = (c.get("author") or {}).get("login", "")
+            items.append((c["sha"][:7], login, (c.get("author") or {}).get("type") == "Bot",
+                          c["commit"]["message"], c["sha"],
+                          lambda sha=c["sha"]: api.call(f"/commits/{sha}").get("files") or []))
+    else:
+        for pr in api.pages("/pulls?state=closed&sort=updated&direction=desc"):
+            if pr["updated_at"] < since:
+                break
+            if pr.get("merged_at") and pr["merged_at"] >= since:
+                items.append((f"#{pr['number']}", pr["user"]["login"], pr["user"].get("type") == "Bot",
+                              pr.get("body") or "", pr["merge_commit_sha"] or pr["head"]["sha"],
+                              lambda n=pr["number"]: list(api.pages(f"/pulls/{n}/files"))))
+    merged = items
     needed, designed, linked, unaccounted, skips = 0, 0, [], [], {c: 0 for c in SKIP_CATEGORIES}
-    for pr in merged:
-        if pr["user"]["login"] in BOT_LOGINS or pr["user"].get("type") == "Bot":
+    for label, login, is_bot, raw, ref, files_fn in items:
+        if login in BOT_LOGINS or is_bot:
             continue
-        files = list(api.pages(f"/pulls/{pr['number']}/files"))
-        if code_lines(files) < MIN_CODE_LINES:
+        if code_lines(files_fn()) < MIN_CODE_LINES:
             continue
         needed += 1
-        body = strip_comments(pr.get("body") or "")
+        body = strip_comments(raw)
         d, s = DESIGN_RE.search(body), SKIP_RE.search(body)
         if d:  # same precedence as the gate: a Design line is judged on its own
-            if remote_design_ok(api, d.group(1), pr["merge_commit_sha"] or pr["head"]["sha"]):
+            if remote_design_ok(api, d.group(1), ref):
                 designed += 1
-                linked.append(f"#{pr['number']} → {d.group(1)}")
+                linked.append(f"{label} → {d.group(1)}")
             else:
-                unaccounted.append(pr["number"])
+                unaccounted.append(label)
         elif s and s.group(1).lower() in skips and len(s.group(2).strip()) >= 10:
             skips[s.group(1).lower()] += 1
         else:
-            unaccounted.append(pr["number"])
+            unaccounted.append(label)
     justified = sum(v for k, v in skips.items() if k != "other")
     pct = round(100 * (designed + justified) / needed) if needed else 100
     design_pct = round(100 * designed / needed) if needed else 100
     skip_txt = ", ".join(f"{k} {v}" for k, v in skips.items() if v) or "none"
-    miss = ", ".join(f"#{n}" for n in unaccounted) or "none"
+    miss = ", ".join(unaccounted) or "none"
+    noun = "commits" if getattr(args, "mode", "prs") == "commits" else "PRs"
     flags = []
     if needed and skips["other"] * 10 > needed:
         flags.append("'other' skips are over 10% of design-needed PRs")
@@ -239,11 +274,11 @@ def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
         flags.append(f"{len(unaccounted)} design-needed PR(s) merged with neither line")
     gate = os.environ.get("EGM_GATE_COMMIT", "local")[:12]
     text = (f"## EGM scoreboard: last {args.days} days (updated {datetime.now(timezone.utc):%Y-%m-%d})\n\n"
-            f"| Merged PRs | Needed design (≥{MIN_CODE_LINES} code lines) | Reviewed design | Skipped | Unaccounted |\n"
+            f"| Merged {noun} | Needed design (≥{MIN_CODE_LINES} code lines) | Reviewed design | Skipped | Unaccounted |\n"
             f"|---|---|---|---|---|\n| {len(merged)} | {needed} | {designed} | {sum(skips.values())} | {len(unaccounted)} |\n\n"
             f"Coverage: **{pct}%** (target 80%; reviewed designs plus skips other than 'other'). "
             f"Reviewed designs alone: {design_pct}%. Skips by category: {skip_txt}.\n\n"
-            f"Unaccounted PRs: {miss}\n\nLinked designs (spot-check that each fits its PR):\n"
+            f"Unaccounted {noun}: {miss}\n\nLinked designs (spot-check that each fits its PR):\n"
             + "".join(f"- {x}\n" for x in linked) + ("- none\n" if not linked else "")
             + f"\nAttention: {'; '.join(flags) or 'none'}.\n\nGate script: {gate}\n")
     print(text)
@@ -265,10 +300,18 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--event", required=True)
     c.add_argument("--files", required=True)
     c.add_argument("--root", default=".")
+    r = sub.add_parser("check-range")
+    r.add_argument("--base", required=True)
+    r.add_argument("--head", required=True)
+    r.add_argument("--root", default=".")
     s = sub.add_parser("scoreboard")  # noqa: F841
     s.add_argument("--days", type=int, default=7)
     s.add_argument("--issue-title", default="")
+    s.add_argument("--mode", choices=("prs", "commits"), default="prs",
+                   help="commits: count direct pushes to the default branch (repos without PRs)")
     args = ap.parse_args(argv)
+    if args.cmd == "check-range":
+        return cmd_check_range(args)
     return cmd_check(args) if args.cmd == "check" else cmd_scoreboard(args)
 
 

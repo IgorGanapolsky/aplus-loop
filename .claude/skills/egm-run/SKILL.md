@@ -103,6 +103,10 @@ subagents, stop and say so.
   ask the Elephant something, the spec is missing it: fix the spec first.
 - Put one line in the PR description, outside any HTML comment:
   `Design: docs/designs/<YYYY-MM-DD-slug>/`
+- In a repo that pushes straight to `main` with no PR (dayglass), put the
+  same line in a commit message of the push instead. The pre-push hook and
+  the push job run the gate on the pushed range, and the scoreboard counts
+  commits.
 - Or, to skip on purpose: `EGM: skip - <category>: <reason>`, where category
   is `mechanical`, `revert`, `generated`, `hotfix`, `rollout` (the design
   lives in another repo; name it) or `other`. The weekly scoreboard counts

@@ -698,3 +698,12 @@ The workflow is
 ## Addendum (2026-12-01, after merge): ThumbGate scope
 
 While this design was in review, ThumbGate adopted its own Elephant-Goldfish gate (ThumbGate #5515: the `design-review` check, a `Design-Doc:` line and a GO stamp, required for 20+ lines on gate, release and billing paths, with EGM vendored). Two rules in one repo would confuse agents, so the rollout leaves ThumbGate out: it gets neither the `egm-run` skill nor the caller workflow. ThumbGate #5517 only points its task hook at `/design-review`. Items 5 to 12 now apply to `dayglass` and `dayglass-mac`, and G6 coverage is read from the scoreboards of aplus-loop, dayglass and dayglass-mac.
+
+## Addendum (2026-12-01, after review of the dayglass rollout): direct pushes
+
+Codex review of the dayglass rollout found that dayglass ships by pushing straight to `main` with no PR (its `AGENTS.md`, rule of 18 Nov 2026), so a PR-only gate never runs there. Changes:
+
+*   `egm_design_gate.py check-range --base B --head H --root .`: runs `evaluate` on `git diff --numstat B..H`, with the commit messages of `B..H` as the body. Exit 0 on pass, 1 on fail.
+*   `scoreboard --mode commits`: counts non-merge commits on the default branch in the window (files from the commit API, body from the commit message) instead of merged PRs.
+*   dayglass only: the caller workflow gains a `push` trigger on `main` with a `push-gate` job that runs `check-range` on `before..after` (it cannot block a push, but turns `main` red), the scoreboard uses `--mode commits`, and `.githooks/pre-push` runs `check-range` on the range being pushed, which does block. The hook fetches the script at the workflow's pinned commit and sha256 and caches it under `.git/`; if it cannot fetch, it warns and lets the push through, since that is an infrastructure failure, not a design one.
+*   Tests: `CheckRangeTest` (a 450-line push fails without a line and passes with a skip line) and `test_commit_mode_counts_direct_pushes`.
