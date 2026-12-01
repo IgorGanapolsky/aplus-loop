@@ -16,6 +16,7 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("scripts/capture_check.py", "tools/aplus-loop/capture_check.py"),
           ("scripts/collect.py", "tools/aplus-loop/collect.py"),
           ("scripts/claim_gate.py", "tools/aplus-loop/claim_gate.py"),
+          ("scripts/followup.py", "tools/aplus-loop/followup.py"),
           ("starters/outreach.md", "tools/aplus-loop/OUTREACH_STARTER.md"),
           ("TRACKER.template.md", "tools/aplus-loop/TRACKER.template.md"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
@@ -24,6 +25,7 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("docs/VERIFIED_FACTS.md", "tools/aplus-loop/VERIFIED_FACTS.md"),
           ("docs/EVIDENCE.md", "tools/aplus-loop/EVIDENCE.md"),
           ("docs/CLAIM_GATE.md", "tools/aplus-loop/CLAIM_GATE.md"),
+          ("docs/FOLLOWUPS.md", "tools/aplus-loop/FOLLOWUPS.md"),
           ("docs/GATES.md", "tools/aplus-loop/GATES.md"),
           ("docs/INSTALLED.md", "tools/aplus-loop/GETTING_STARTED.md"),
           ("example/DEMO.md", "tools/aplus-loop/DEMO.md"),
@@ -40,7 +42,7 @@ def installation_plan(agent):
     for source, destination in mapping:
         content = (ROOT / source).read_bytes()
         if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md", "docs/CHECK_RECEIPTS.md",
-                      "docs/VERIFIED_FACTS.md", "docs/EVIDENCE.md", "starters/outreach.md"):
+                      "docs/VERIFIED_FACTS.md", "docs/EVIDENCE.md", "starters/outreach.md", "docs/FOLLOWUPS.md"):
             text = content.decode("utf-8").replace("python3 scripts/battery.py", "python3 tools/aplus-loop/battery.py")
             text = text.replace("(docs/CYCLE_RECORD.md)", "(CYCLE_RECORD.md)")
             if source == "docs/INSTALLED.md":
@@ -52,6 +54,12 @@ def installation_plan(agent):
                 text = text.replace("example/DEMO.md", "tools/aplus-loop/DEMO.md")
             if source == "starters/outreach.md":
                 text = text.replace("scripts/collect.py", "tools/aplus-loop/collect.py")
+                text = text.replace("scripts/followup.py", "tools/aplus-loop/followup.py")
+                text = text.replace("](../docs/FOLLOWUPS.md)", "](FOLLOWUPS.md)")
+            if source == "docs/FOLLOWUPS.md":
+                text = text.replace("scripts/followup.py", "tools/aplus-loop/followup.py")
+                text = text.replace("](../example/followups/README.md)",
+                                    "](https://github.com/IgorGanapolsky/aplus-loop/tree/main/example/followups)")
             if source == "docs/EVIDENCE.md":
                 text = text.replace("scripts/collect.py", "tools/aplus-loop/collect.py")
                 text = text.replace("scripts/battery.py", "tools/aplus-loop/battery.py")

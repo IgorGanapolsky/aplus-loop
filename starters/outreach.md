@@ -16,6 +16,11 @@ activity, not progress. Count each stage from its own record (the CRM or
 sheet, the sent folder, the inbox, the calendar, the payment provider), never
 from the row above it.
 
+Keep one row per named lead in a leads CSV and run
+`python3 scripts/followup.py scan leads.csv` each cycle: every lead stuck at a
+stage for 3 days gets a drafted follow-up queued for your approval. Nothing is
+sent until you send it ([guide](../docs/FOLLOWUPS.md)).
+
 | # | Item | Grade | Evidence (source + date + observation) | Next move | Category | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Outreach: named buyers with a reason to buy now | 30 | Example: 12 named people in the lead sheet, 5 with a dated trigger (new hire, public complaint) | Add a trigger for each of the other 7 or drop them | distribution | active |

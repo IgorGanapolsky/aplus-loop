@@ -4,3 +4,4 @@ __pycache__/
 /site-test-results/
 /.aplus/evidence/
 
+/.aplus/outbox/

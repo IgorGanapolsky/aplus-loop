@@ -142,6 +142,14 @@ records the Checkout funnel (sessions started, with an email, paid). For
 outreach, start from the [outreach starter](starters/outreach.md): one row per
 funnel stage, from named buyer to paid order, each counted from its own record.
 
+### Follow up on leads that went quiet
+
+`followup.py scan leads.csv` finds every lead whose outreach stage has not
+changed for 3 or more days, drafts one follow-up, and queues it as
+`pending_approval`. It never sends: there is no network code, and the owner
+approves or rejects each draft with `followup.py decide ID`, then sends it
+themselves. [Leads file, options and limits](docs/FOLLOWUPS.md).
+
 ### Hold back "done" until there is a receipt
 
 `claim_gate.py` is an optional Claude Code Stop hook. When the agent's final

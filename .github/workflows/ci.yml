@@ -34,6 +34,11 @@ jobs:
           python scripts/battery.py example/freshness/TRACKER.md --strict --today 2026-11-30 || rc=$?
           echo "stale example exit code: $rc"
           test "$rc" -eq 1
+      - name: Follow-up example queues only the stale leads
+        run: |
+          python scripts/followup.py --queue "$RUNNER_TEMP/followups.jsonl" scan example/followups/leads.csv --today 2026-12-01 | tee "$RUNNER_TEMP/followups.txt"
+          grep -q "4 newly queued, 0 already queued, 2 fresh, 1 at the follow-up limit" "$RUNNER_TEMP/followups.txt"
+          python scripts/followup.py --queue "$RUNNER_TEMP/followups.jsonl" scan example/followups/leads.csv --today 2026-12-01 | grep -q "0 newly queued, 4 already queued"
       - name: Reply-time example records a complete cycle
         run: python scripts/battery.py example/reply-time/TRACKER.md --check-cycle --strict --diff --revenue-stage zero
       - name: Flagship case records a complete cycle
