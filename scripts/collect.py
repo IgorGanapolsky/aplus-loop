@@ -524,7 +524,7 @@ def json_pointer(document, pointer):
 def collect_json(url, pointer, metric, unit, source, token_env=None, header_envs=(), days=1, mapping=()):
     """One number (--pointer/--metric), or several from the same response (--map METRIC=POINTER).
 
-    With --map, a pointer whose value is null is reported and skipped (the source said it
+    With --map, a pointer that is null or absent is reported and skipped (the source said it
     does not know), so one missing number never loses the others; at least one must be a number."""
     headers = {"Accept": "application/json"}
     if token_env:
@@ -549,10 +549,15 @@ def collect_json(url, pointer, metric, unit, source, token_env=None, header_envs
     window, sha = day_window(days), hashlib.sha256(raw).hexdigest()
     records, skipped = [], []
     for name, where in pairs:
-        value = json_pointer(document, where)
+        try:
+            value = json_pointer(document, where)
+        except CollectError:
+            if len(pairs) == 1:
+                raise
+            value = None
         if value is None and len(pairs) > 1:
             skipped.append(name)
-            print("skipped {}: the source returned null at {}".format(name, where), file=sys.stderr)
+            print("skipped {}: the source has no number at {}".format(name, where), file=sys.stderr)
             continue
         if isinstance(value, str):
             try:

@@ -31,7 +31,7 @@ naming, not a release in the current v0.x sequence.
 - `collect.py posthog` runs one read-only HogQL query and records each column;
   `collect.py github-downloads` sums release asset downloads with no key for a
   public repository; `collect.py json --map METRIC=POINTER` (repeatable) records
-  several numbers from one response and reports, then skips, null values.
+  several numbers from one response and reports, then skips, null or absent values.
 - New `followup.py`: finds leads whose outreach stage has not changed for 3 or
   more days, drafts one follow-up per lead and stage, and appends it to an
   approval queue. It never sends; `decide ID --approve|--reject` records the

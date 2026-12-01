@@ -210,7 +210,7 @@ class KeylessCollectors(unittest.TestCase):
 
     def test_json_map_reads_several_numbers_and_skips_nulls(self):
         records = collect.collect_json(self.base + "/summary", None, None, "", "owner",
-                                       mapping=["app.a=/a/v", "app.b=/b/v", "app.c=/c"])
+                                       mapping=["app.a=/a/v", "app.b=/b/v", "app.c=/c", "app.d=/missing/v"])
         self.assertEqual([(r["metric"], r["value"]) for r in records], [("app.a", 5), ("app.c", 2.5)])
         with self.assertRaises(collect.CollectError):
             collect.collect_json(self.base + "/summary", None, None, "", "owner", mapping=["app.b=/b/v", "x=/b/reason"])
