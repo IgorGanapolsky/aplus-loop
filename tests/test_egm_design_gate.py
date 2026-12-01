@@ -172,6 +172,48 @@ class GateTest(unittest.TestCase):
             self.assertIn("docs/designs/x", msg)
 
 
+    def test_legacy_review_with_nogo_verdict_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = Path(root, "docs", "designs")
+            d.mkdir(parents=True)
+            (d / "old.md").write_text("# old\n")
+            (d / "old.review.md").write_text("EGM verdict: NO-GO (open blockers: 1)\nEGM plugin: x\n")
+            self.assertIn("NO-GO", gate.check_local("docs/designs/old.md", Path(root)))
+            (d / "old.review.md").write_text("EGM verdict: GO (open blockers: 0)\n")
+            self.assertIsNone(gate.check_local("docs/designs/old.md", Path(root)))
+            (d / "old.review.md").write_text("# review without a verdict line\n")
+            self.assertIsNone(gate.check_local("docs/designs/old.md", Path(root)))
+
+
+class CheckRangeTest(unittest.TestCase):
+    """Direct pushes to main: commit messages stand in for the PR body."""
+
+    def _repo(self, root, message):
+        import subprocess
+        run = lambda *a: subprocess.run(["git", "-C", root, *a], check=True, capture_output=True, text=True).stdout.strip()
+        run("init", "-q")
+        run("config", "user.email", "t@example.com")
+        run("config", "user.name", "t")
+        Path(root, "README.md").write_text("x\n")
+        run("add", "-A")
+        run("commit", "-qm", "base")
+        base = run("rev-parse", "HEAD")
+        Path(root, "app.py").write_text("x = 1\n" * 450)
+        run("add", "-A")
+        run("commit", "-qm", message)
+        return base, run("rev-parse", "HEAD")
+
+    def test_big_push_without_line_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            base, head = self._repo(root, "AGENT-1: add app")
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 1)
+
+    def test_big_push_with_skip_line_passes(self):
+        with tempfile.TemporaryDirectory() as root:
+            base, head = self._repo(root, "AGENT-1: add app\n\nEGM: skip - generated: fixture data")
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 0)
+
+
 class FakeApi:
     """Canned GitHub API for scoreboard tests. Records writes."""
 
@@ -215,6 +257,29 @@ class ScoreboardTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             gate.cmd_scoreboard(args, api)
         return out.getvalue(), api
+
+    def test_commit_mode_counts_direct_pushes(self):
+        big = [{"filename": "app.py", "additions": 450, "deletions": 0}]
+        commits = [
+            {"sha": "a" * 40, "parents": [{}], "author": {"login": "igor", "type": "User"},
+             "commit": {"message": "AGENT-1: big\n\nEGM: skip - generated: fixture data"}},
+            {"sha": "b" * 40, "parents": [{}], "author": {"login": "igor", "type": "User"},
+             "commit": {"message": "AGENT-2: big, no line"}},
+            {"sha": "c" * 40, "parents": [{}, {}], "author": None, "commit": {"message": "Merge"}},
+        ]
+        api = FakeApi([], {}, {"/commits/" + "a" * 40: {"files": big}, "/commits/" + "b" * 40: {"files": big}})
+        api.pages = lambda path, limit=30: iter(commits if path.startswith("/commits?") else [])
+        args = gate.argparse.Namespace(days=7, issue_title="", mode="commits")
+        import io
+        import contextlib
+        out = io.StringIO()
+        os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        with contextlib.redirect_stdout(out):
+            gate.cmd_scoreboard(args, api)
+        text = out.getvalue()
+        self.assertIn("| Merged commits |", text)
+        self.assertIn("| 2 | 2 | 0 | 1 | 1 |", text)
+        self.assertIn("Unaccounted commits: bbbbbbb", text)
 
     def test_coverage_counts_designs_and_justified_skips_not_other(self):
         import base64

@@ -103,6 +103,10 @@ subagents, stop and say so.
   ask the Elephant something, the spec is missing it: fix the spec first.
 - Put one line in the PR description, outside any HTML comment:
   `Design: docs/designs/<YYYY-MM-DD-slug>/`
+- In a repo that pushes straight to `main` with no PR (dayglass), put the
+  same line in a commit message of the push instead. The pre-push hook and
+  the push job run the gate on the pushed range, and the scoreboard counts
+  commits.
 - Or, to skip on purpose: `EGM: skip - <category>: <reason>`, where category
   is `mechanical`, `revert`, `generated`, `hotfix`, `rollout` (the design
   lives in another repo; name it) or `other`. The weekly scoreboard counts
@@ -131,7 +135,11 @@ Pins to check each month:
 - **Plugin pin**: the commit in this file and in `.claude/settings.json`
   (bump both together after reading upstream's release notes).
 - **Gate pin**: `EGM_GATE_COMMIT` and `EGM_GATE_SHA256` in
-  `.github/workflows/egm-design-gate.yml` of `dayglass`, `dayglass-mac` and
-  `ThumbGate`. They must match the newest `aplus-loop` main commit that
+  `.github/workflows/egm-design-gate.yml` of `dayglass` and `dayglass-mac`.
+  They must match the newest `aplus-loop` main commit that
   changed `scripts/egm_design_gate.py`. The weekly scoreboard prints the gate
   commit it ran.
+
+ThumbGate does not use this skill or this gate. It has its own stricter
+Elephant-Goldfish gate (`.claude/skills/design-review/SKILL.md`, the
+`design-review` check and a `Design-Doc:` line). Follow that one there.
