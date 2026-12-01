@@ -32,7 +32,10 @@ python3 scripts/collect.py --prefix app posthog --query-file funnel.sql --days 7
 python3 scripts/funnel.py --spec funnel.json --history .aplus/evidence/funnel.jsonl
 ```
 
-See `example/funnel/` for a synthetic spec and log.
+See `example/funnel/` for a synthetic spec and log. For sales you do by hand
+(named leads, follow-ups), the weekly [revenue scorecard](REVENUE_LOOP.md)
+scores outreach; `funnel.py` scores the self-serve path daily. Use both when
+you have both.
 
 ## The ten checks
 
