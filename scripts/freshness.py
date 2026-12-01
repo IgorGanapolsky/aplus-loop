@@ -107,7 +107,7 @@ def calculate_source_age(repo_root: str | Path, source: str, *, now: float | Non
     tracked = False
     try:
         listing = subprocess.run(
-            git_prefix + ["ls-files", "--error-unmatch", "--", relative.as_posix()],
+            git_prefix + ["ls-files", "--error-unmatch", "--", ":(literal)" + relative.as_posix()],
             capture_output=True,
             text=True,
             check=False,
@@ -120,7 +120,7 @@ def calculate_source_age(repo_root: str | Path, source: str, *, now: float | Non
     if tracked:
         try:
             logged = subprocess.run(
-                git_prefix + ["log", "-1", "--format=%ct", "--", relative.as_posix()],
+                git_prefix + ["log", "-1", "--format=%ct", "--", ":(literal)" + relative.as_posix()],
                 capture_output=True,
                 text=True,
                 check=False,

@@ -99,6 +99,21 @@ class FreshnessTests(unittest.TestCase):
         self.assertIsInstance(calls[0][0], list)
         self.assertNotIn("shell", calls[0][1])
 
+    def test_git_pathspec_is_literal(self):
+        repo = self.tmp_path
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        (repo / "data[1].csv").write_text("old\n", encoding="utf-8")
+        subprocess.run(git + ["add", "data[1].csv"], check=True)
+        env = dict(os.environ, GIT_AUTHOR_DATE="@1000000000 +0000", GIT_COMMITTER_DATE="@1000000000 +0000")
+        subprocess.run(git + ["commit", "-q", "-m", "old"], check=True, env=env)
+        (repo / "data1.csv").write_text("new\n", encoding="utf-8")
+        subprocess.run(git + ["add", "data1.csv"], check=True)
+        env = dict(os.environ, GIT_AUTHOR_DATE="@1999999990 +0000", GIT_COMMITTER_DATE="@1999999990 +0000")
+        subprocess.run(git + ["commit", "-q", "-m", "new"], check=True, env=env)
+        age = calculate_source_age(repo, "data[1].csv", now=NOW)
+        self.assertAlmostEqual(age, NOW - 1000000000)
+
 
 if __name__ == "__main__":
     unittest.main()
