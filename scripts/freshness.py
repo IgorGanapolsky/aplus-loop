@@ -3,6 +3,8 @@
 freshness verification confirms the age of the declared source only, not its content or correctness, and anyone who can write the source can write a false one.
 """
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path

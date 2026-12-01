@@ -1,8 +1,16 @@
+"""Tests for declared source freshness (stdlib only)."""
+
+import os
+from pathlib import Path
 import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
 
-import pytest
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.freshness import (
+from scripts.freshness import (  # noqa: E402
     FRESHNESS_VERIFIED,
     STALE,
     STRUCTURAL_ONLY,
@@ -11,108 +19,86 @@ from scripts.freshness import (
     parse_max_age,
 )
 
-
-@pytest.mark.parametrize(
-    ("value", "seconds"),
-    [("7d", 604800), ("24h", 86400), ("30m", 1800), ("45s", 45)],
-)
-def test_parses_max_age_duration_strings(value, seconds):
-    assert parse_max_age(value) == seconds
+NOW = 2_000_000_000.0
 
 
-def test_fresh_local_source_is_verified(tmp_path):
-    source = tmp_path / "source.txt"
-    source.write_text("fictional fixture\n", encoding="utf-8")
-    now = 2_000_000_000.0
-    source_age = 120.0
-    source.touch()
-    import os
+class FreshnessTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_path = Path(self._tmp.name)
 
-    os.utime(source, (now - source_age, now - source_age))
+    def tearDown(self):
+        self._tmp.cleanup()
 
-    result = evaluate_freshness(
-        {"source": "source.txt", "max_age": "7d"}, tmp_path, now=now
-    )
+    def _source(self, age):
+        source = self.tmp_path / "source.txt"
+        source.write_text("fictional fixture\n", encoding="utf-8")
+        os.utime(source, (NOW - age, NOW - age))
+        return source
 
-    assert result["state"] == FRESHNESS_VERIFIED
-    assert result["actual_age_seconds"] == pytest.approx(source_age)
-    assert result["source_checked"] == "source.txt"
+    def test_parses_max_age_duration_strings(self):
+        for value, seconds in [("7d", 604800), ("24h", 86400), ("30m", 1800), ("45s", 45)]:
+            with self.subTest(value=value):
+                self.assertEqual(parse_max_age(value), seconds)
 
+    def test_fresh_local_source_is_verified(self):
+        self._source(120.0)
+        result = evaluate_freshness({"source": "source.txt", "max_age": "7d"}, self.tmp_path, now=NOW)
+        self.assertEqual(result["state"], FRESHNESS_VERIFIED)
+        self.assertAlmostEqual(result["actual_age_seconds"], 120.0)
+        self.assertEqual(result["source_checked"], "source.txt")
 
-def test_stale_local_source_returns_distinct_stale_state(tmp_path, monkeypatch):
-    source = tmp_path / "source.txt"
-    source.write_text("fictional fixture\n", encoding="utf-8")
-    now = 2_000_000_000.0
-    source_age = 3600.0
-    import os
+    def test_stale_local_source_returns_distinct_stale_state(self):
+        self._source(3600.0)
+        with mock.patch(
+            "scripts.freshness.subprocess.run",
+            lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 1, "", ""),
+        ):
+            result = evaluate_freshness({"source": "source.txt", "max_age": "30m"}, self.tmp_path, now=NOW)
+        self.assertEqual(result["state"], STALE)
+        self.assertAlmostEqual(result["actual_age_seconds"], 3600.0)
 
-    os.utime(source, (now - source_age, now - source_age))
-    monkeypatch.setattr(
-        "scripts.freshness.subprocess.run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 1, "", ""),
-    )
+    def test_strict_mode_rejects_source_without_max_age(self):
+        with self.assertRaisesRegex(ValueError, "requires max_age"):
+            evaluate_freshness({"source": "source.txt"}, self.tmp_path, strict=True)
 
-    result = evaluate_freshness(
-        {"source": "source.txt", "max_age": "30m"}, tmp_path, now=now
-    )
+    def test_strict_mode_rejects_max_age_without_source(self):
+        with self.assertRaisesRegex(ValueError, "requires source"):
+            evaluate_freshness({"max_age": "7d"}, self.tmp_path, strict=True)
 
-    assert result["state"] == STALE
-    assert result["actual_age_seconds"] == pytest.approx(source_age)
+    def test_url_without_last_updated_is_a_validation_error(self):
+        with self.assertRaisesRegex(ValueError, "requires last_updated"):
+            evaluate_freshness({"source": "https://example.invalid/data", "max_age": "7d"}, self.tmp_path, now=NOW)
 
-
-def test_strict_mode_rejects_source_without_max_age(tmp_path):
-    with pytest.raises(ValueError, match="requires max_age"):
-        evaluate_freshness({"source": "source.txt"}, tmp_path, strict=True)
-
-
-def test_strict_mode_rejects_max_age_without_source(tmp_path):
-    with pytest.raises(ValueError, match="requires source"):
-        evaluate_freshness({"max_age": "7d"}, tmp_path, strict=True)
-
-
-def test_url_without_last_updated_is_a_validation_error(tmp_path):
-    with pytest.raises(ValueError, match="requires last_updated"):
-        evaluate_freshness(
-            {"source": "https://example.invalid/data", "max_age": "7d"},
-            tmp_path,
-            now=2_000_000_000.0,
+    def test_url_with_caller_timestamp_is_compared_locally_only(self):
+        result = evaluate_freshness(
+            {
+                "source": "https://example.invalid/data",
+                "last_updated": "2033-05-18T03:33:20Z",
+                "max_age": "7d",
+            },
+            self.tmp_path,
+            now=NOW,
         )
+        self.assertEqual(result["state"], STRUCTURAL_ONLY)
+        self.assertAlmostEqual(result["actual_age_seconds"], 0.0)
+        self.assertEqual(result["source_checked"], "https://example.invalid/data")
+
+    def test_untracked_file_age_falls_back_to_modification_time(self):
+        self._source(90.0)
+        calls = []
+
+        def report_untracked(argv, **kwargs):
+            calls.append((argv, kwargs))
+            return subprocess.CompletedProcess(argv, 1, "", "not tracked")
+
+        with mock.patch("scripts.freshness.subprocess.run", report_untracked):
+            age = calculate_source_age(self.tmp_path, "source.txt", now=NOW)
+        self.assertAlmostEqual(age, 90.0)
+        self.assertEqual(len(calls), 1)
+        self.assertIsInstance(calls[0][0], list)
+        self.assertNotIn("shell", calls[0][1])
 
 
-def test_url_with_caller_timestamp_is_compared_locally_only(tmp_path):
-    result = evaluate_freshness(
-        {
-            "source": "https://example.invalid/data",
-            "last_updated": "2033-05-18T03:33:20Z",
-            "max_age": "7d",
-        },
-        tmp_path,
-        now=2_000_000_000.0,
-    )
-
-    assert result["state"] == STRUCTURAL_ONLY
-    assert result["actual_age_seconds"] == pytest.approx(0.0)
-    assert result["source_checked"] == "https://example.invalid/data"
-
-
-def test_untracked_file_age_falls_back_to_modification_time(tmp_path, monkeypatch):
-    source = tmp_path / "source.txt"
-    source.write_text("fictional fixture\n", encoding="utf-8")
-    now = 2_000_000_000.0
-    source_age = 90.0
-    import os
-
-    os.utime(source, (now - source_age, now - source_age))
-    calls = []
-
-    def report_untracked(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 1, "", "not tracked")
-
-    monkeypatch.setattr("scripts.freshness.subprocess.run", report_untracked)
-    age = calculate_source_age(tmp_path, "source.txt", now=now)
-
-    assert age == pytest.approx(source_age)
-    assert len(calls) == 1
-    assert isinstance(calls[0][0], list)
-    assert "shell" not in calls[0][1]
+if __name__ == "__main__":
+    unittest.main()
