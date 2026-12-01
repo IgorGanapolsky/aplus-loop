@@ -213,6 +213,73 @@ class CheckRangeTest(unittest.TestCase):
             base, head = self._repo(root, "AGENT-1: add app\n\nEGM: skip - generated: fixture data")
             self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 0)
 
+    def _write_design(self, root, slug="2026-12-01-app"):
+        d = Path(root, "docs", "designs", slug)
+        d.mkdir(parents=True)
+        (d / "design.md").write_text("# App\n")
+        (d / "consolidated_review_report.md").write_text("EGM verdict: GO (open blockers: 0)\n")
+        return f"docs/designs/{slug}/"
+
+    def test_untracked_design_does_not_pass_a_push(self):
+        with tempfile.TemporaryDirectory() as root:
+            base, head = self._repo(root, "AGENT-1: add app\n\nDesign: docs/designs/2026-12-01-app/")
+            self._write_design(root)  # on disk only, never committed
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 1)
+
+    def test_committed_go_design_passes_a_push(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            base, _ = self._repo(root, "AGENT-1: add app")
+            self._write_design(root)
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", root, "commit", "-qm", "design\n\nDesign: docs/designs/2026-12-01-app/"], check=True)
+            head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 0)
+
+    def test_uncommitted_go_verdict_does_not_pass_a_push(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            base, _ = self._repo(root, "AGENT-1: add app")
+            self._write_design(root)
+            report = Path(root, "docs/designs/2026-12-01-app/consolidated_review_report.md")
+            report.write_text("EGM verdict: NO-GO (open blockers: 2)\n")
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", root, "commit", "-qm", "design\n\nDesign: docs/designs/2026-12-01-app/"], check=True)
+            head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            report.write_text("EGM verdict: GO (open blockers: 0)\n")  # edited locally, not committed
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 1)
+
+    def test_symlinked_review_does_not_count(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as root:
+            base, _ = self._repo(root, "AGENT-1: add app")
+            d = Path(root, "docs", "designs")
+            d.mkdir(parents=True)
+            (d / "topic.md").write_text("# Topic\n")
+            os.symlink("missing.md", d / "topic.review.md")
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+            subprocess.run(["git", "-C", root, "commit", "-qm", "design\n\nDesign: docs/designs/topic.md"], check=True)
+            head = subprocess.run(["git", "-C", root, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(gate.main(["check-range", "--base", base, "--head", head, "--root", root]), 1)
+
+
+class CommitFilesTest(unittest.TestCase):
+    def test_big_commit_file_list_is_paged(self):
+        pages = {1: [{"filename": f"f{i}.py", "additions": 1, "deletions": 0} for i in range(100)],
+                 2: [{"filename": "last.py", "additions": 400, "deletions": 0}]}
+        seen = []
+
+        class Paged:
+            def call(self, path, method="GET", data=None):
+                n = int(path.rsplit("page=", 1)[1])
+                seen.append(n)
+                return {"files": pages.get(n, [])}
+
+        files = gate.commit_files(Paged(), "a" * 40)
+        self.assertEqual(len(files), 101)
+        self.assertEqual(seen, [1, 2])
+        self.assertGreaterEqual(gate.code_lines(files), gate.MIN_CODE_LINES)
+
 
 class FakeApi:
     """Canned GitHub API for scoreboard tests. Records writes."""
