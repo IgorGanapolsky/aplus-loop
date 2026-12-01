@@ -129,8 +129,9 @@ def main():
     args = parser.parse_args()
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    reproduction = subprocess.run([sys.executable, str(ROOT / "example/strict-fix/reproduce.py")],
-                                 cwd=ROOT, check=True, capture_output=True, text=True)
+    demo_check = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/battery.py"), str(ROOT / "example/DEMO.md"), "--strict"],
+        cwd=ROOT, check=True, capture_output=True, text=True)
     reports = []
     with serve_checkout() as url, sync_playwright() as playwright:
         for browser_name in ("chromium", "webkit"):
@@ -153,7 +154,7 @@ def main():
                                   "height": height, "theme": theme}
                         try:
                             report["metrics"] = check_page(page, url, width, height, output,
-                                                           name, reproduction.stdout)
+                                                           name, demo_check.stdout)
                             report["status"] = "passed"
                             print("PASS " + name, flush=True)
                         except Exception as error:

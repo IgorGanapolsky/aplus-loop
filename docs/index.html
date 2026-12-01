@@ -167,25 +167,26 @@
 
     <section id="first-check" class="section" tabindex="-1" aria-labelledby="check-title">
       <div class="section-heading">
-        <h2 id="check-title">Start with a check you can run.</h2>
+        <h2 id="check-title">Start with the local checker.</h2>
         <p>Git and Python 3.8+ are all you need. The checker makes no network requests or model calls on its own; the optional gates and <code>collect.py</code> can run commands or contact services when you turn them on.</p>
       </div>
       <div class="columns">
         <div>
-          <p class="label">1. Clone the repo and run the reproduction</p>
+          <p class="label">1. Clone the repo and validate the demo</p>
           <pre tabindex="0" aria-label="First check commands"><code>git clone https://github.com/IgorGanapolsky/aplus-loop.git
 cd aplus-loop
-python3 example/strict-fix/reproduce.py</code></pre>
-          <p class="explain">This runs a supplied regression check. It does not install anything into another project.</p>
+python3 scripts/battery.py example/DEMO.md --strict</code></pre>
+          <p class="explain">This validates the supplied demo table. Continue below to install the tools and use them on your own task.</p>
         </div>
         <div>
           <p class="label">2. Compare your output</p>
-          <pre class="output" tabindex="0" aria-label="Expected check output"><code>Observed checker exits: summary=1, diff=1
-PASS: strict summary and strict diff both rejected the supplied cap violation</code></pre>
-          <p class="explain">The fixture must be rejected, so both checker exits are <code>1</code>. The reproduction script itself exits <code>0</code> when this expected behavior is observed. It also prints the check’s scope.</p>
+          <pre class="output" tabindex="0" aria-label="Expected check output"><code>rows:         3 active, 1 inactive
+lines graded: 3 active (0 ungraded)
+average:      45.0/100</code></pre>
+          <p class="explain">Expected exit: <code>0</code>. These rows use <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md#fixture">fictional teaching data</a>; the average is an example assessment, not a user result.</p>
         </div>
       </div>
-      <div class="note">Want to see the original failure? The <a href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/example/strict-fix/CASE.md">case walkthrough</a> runs the vendored pre-fix checker too. Inspect the files and reproduce both sides locally.</div>
+      <div class="note">Next, <a href="#first-cycle">install into your project</a> and record one real baseline, change, and acceptance check. The demo is practice for that task.</div>
     </section>
 
     <section id="first-cycle" class="section" aria-labelledby="cycle-title">
@@ -199,8 +200,10 @@ PASS: strict summary and strict diff both rejected the supplied cap violation</c
         <li><h3>Check and record</h3><p>Run the check, append what happened, and decide what comes next. Preserve failed and blocked results too.</p></li>
       </ol>
       <p class="label">From this checkout, install into your project</p>
-      <pre tabindex="0" aria-label="Install command"><code>python3 scripts/install.py --target /path/to/your-project --agent none</code></pre>
-      <p class="explain">Use <code>claude</code>, <code>cursor</code>, or <code>both</code> for an agent adapter. The installer preserves existing trackers and stops before writing conflicting A+ Loop files.</p>
+      <pre tabindex="0" aria-label="Install commands"><code>python3 scripts/install.py --target "/path/to/your-project" --agent none
+cd "/path/to/your-project"
+python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict</code></pre>
+      <p class="explain">Replace the path with your project directory. Use <code>claude</code>, <code>cursor</code>, or <code>both</code> for an agent adapter. The installer preserves existing trackers and stops before writing conflicting A+ Loop files. Then fill <code>TRACKER.md</code> with your own baseline, actual check, and result using the guide below.</p>
       <div class="actions">
         <a class="button primary" href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md">Follow the first-cycle guide</a>
         <a class="button" href="https://github.com/IgorGanapolsky/aplus-loop/blob/main/TRACKER.template.md">Inspect the tracker template</a>
