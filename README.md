@@ -19,88 +19,73 @@ checker and optional Claude Code / Cursor adapters.
 
 [**Run the first check ↓**](#run-the-first-check) · [Install in your project](#install-in-your-project) · [Read the public case](example/strict-fix/CASE.md)
 
-## Where it fits
-
-Use the loop alongside your execution workflow and existing tests:
-
-| Layer | What to use | What it establishes | What it does not establish |
-| :--- | :--- | :--- | :--- |
-| **Execution continuity** | Your agent's execution loop | Work continued under that loop's controls | That the result solved the intended problem |
-| **Declared freshness** | `Freshness` with `source=…; as-of=…; max-age-days=N`, checked with `--strict` | An active row's supplied as-of date is within its declared maximum age, relative to today or `--today`. | That the data source was read or is current. |
-| **Observed behavior** | The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
-| **Outcome record** | **A+ Loop** | The supplied tracker and cycle record satisfy the requested validation rules | Evidence authenticity, a true reported verdict, or causality |
-
-The workflow asks you to inspect evidence. The validator cannot establish that
-an agent's claim is true or that an outcome moved merely because a record passes.
-
 ## Run the first check
 
-Requires **Python 3.8+** and Git. The local checker needs no account, API key,
-model call, or third-party package.
+Requires **Python 3.8+** and Git. Confirm the local checker works, then use it
+on one task in your project. These commands need no account, API key, model
+call, or third-party package.
 
 ```sh
 git clone https://github.com/IgorGanapolsky/aplus-loop.git
 cd aplus-loop
-python3 example/strict-fix/reproduce.py
-```
-
-```text
-Observed checker exits: summary=1, diff=1
-PASS: strict summary and strict diff both rejected the supplied cap violation
-Scope: this local CLI behavior only; no external evidence or business outcome was checked.
-```
-
-After this passes, continue with the [first-cycle guide](https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/FIRST_RUN.md) and use it on one task of your own; this supplied reproduction is practice, not your own cycle.
-
-This reproduces a **real bug fixed in this repo**: strict comparisons once
-accepted an input that strict summaries rejected. Both now reject the
-intentionally invalid fixture. The reproduction script exits `0` when it
-observes the expected behavior. [Inspect the input, the vendored pre-fix checker,
-and the limits →](example/strict-fix/CASE.md)
-
-To see an ordinary successful tracker validation:
-
-```sh
 python3 scripts/battery.py example/DEMO.md --strict
 ```
 
-The demo is **synthetic**: three active rows scored 18, 45, and 72, plus one
-retired row. Its active average is 45.0/100. It teaches the format and does not
-represent a customer result.
+The command exits `0`. Its output includes:
+
+```text
+rows:         3 active, 1 inactive
+lines graded: 3 active (0 ungraded)
+average:      45.0/100
+```
+
+The demo uses [fictional teaching data](docs/FIRST_RUN.md#fixture), with active
+grades of 18, 45, and 72. This checks the supplied table; it is not your own
+completed cycle. Continue below to install the tools and record a real task.
 
 ## Install in your project
 
-From this checkout, point the installer at your project directory:
+From this checkout, replace the path with your project directory:
 
 ```sh
-python3 scripts/install.py --target /path/to/your-project --agent both
+python3 scripts/install.py --target "/path/to/your-project" --agent none
 ```
 
-Choose `--agent claude`, `--agent cursor`, `--agent both`, or `--agent none`
-for the local tools without an adapter. The installer copies the checker,
-optional check recorder, demo, template, rubric, guides, license, and
-selected adapters. It makes no network requests and starts no agent or
-background job.
+Use `--agent claude`, `--agent cursor`, or `--agent both` to add an adapter.
+The installer copies the checker, optional check recorder, demo, template,
+rubric, guides, license, and selected adapters. It makes no network requests
+and starts no agent or background job.
 
 A starter `TRACKER.md` is created only if absent. Existing trackers and
 project instruction files are preserved. Conflicting A+ Loop files stop the
 installation before writing; an identical installation is a no-op. For an
 upgrade, compare changed files explicitly instead of overwriting custom rules.
 
-From your project root:
+Switch to your project and check the installed copy:
 
 ```sh
+cd "/path/to/your-project"
 python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
-# Fill TRACKER.md with your own outcome, evidence, and result, then:
+```
+
+Open your project-root `TRACKER.md` and choose **one outcome**. Record a baseline,
+make one bounded change, and run the same acceptance check again. Fill the
+Selected improvement and Outcome log with what actually happened. The
+[first-cycle walkthrough](docs/FIRST_RUN.md) explains each step;
+`tools/aplus-loop/GETTING_STARTED.md` includes a complete fictional one-row
+example to show the structure.
+
+Then validate your completed record:
+
+```sh
 python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json
 ```
 
-A blank template intentionally fails completeness checks. A new tracker starts
-with one active row; fill it for your outcome and add others only when useful. Follow the
-[first-cycle walkthrough](docs/FIRST_RUN.md), or open
-`tools/aplus-loop/GETTING_STARTED.md` in the installed project for the steps
-and a clearly fictional one-row example. See also the
-[cycle-record contract](docs/CYCLE_RECORD.md).
+An untouched template exits `1` because its cycle is incomplete. A complete
+record can report a failed, blocked, or unknown result and still pass this
+completeness check. Add `--strict` to enforce the row rules too; keep an
+unassessed grade unknown instead of inventing one to silence a warning.
+See the [cycle-record contract](docs/CYCLE_RECORD.md).
 
 ### Save the actual check output
 
@@ -248,6 +233,20 @@ well formed, and it does not check that the evidence is true.
 A+ Loop is a scorecard and a discipline for recording evidence, not a growth
 tool: it does not bring users, revenue, or sales.
 
+## Where it fits
+
+Use the loop alongside your execution workflow and existing tests:
+
+| Layer | What to use | What it establishes | What it does not establish |
+| :--- | :--- | :--- | :--- |
+| **Execution continuity** | Your agent's execution loop | Work continued under that loop's controls | That the result solved the intended problem |
+| **Declared freshness** | `Freshness` with `source=…; as-of=…; max-age-days=N`, checked with `--strict` | An active row's supplied as-of date is within its declared maximum age, relative to today or `--today`. | That the data source was read or is current. |
+| **Observed behavior** | The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
+| **Outcome record** | **A+ Loop** | The supplied tracker and cycle record satisfy the requested validation rules | Evidence authenticity, a true reported verdict, or causality |
+
+The workflow asks you to inspect evidence. The validator cannot establish that
+an agent's claim is true or that an outcome moved merely because a record passes.
+
 ## What a passing check means
 
 | Check | What it establishes | What it does not establish |
@@ -328,6 +327,26 @@ installer above, or use the standalone prompts with your existing tools:
   [first-cycle walkthrough](docs/FIRST_RUN.md), and starter sets for
   [product](starters/product.md), [distribution](starters/distribution.md),
   [outreach](starters/outreach.md), or [operations](starters/operations.md).
+
+### Reproduce the checker regression
+
+Return to the A+ Loop source checkout, then run:
+
+```sh
+python3 example/strict-fix/reproduce.py
+```
+
+```text
+Observed checker exits: summary=1, diff=1
+PASS: strict summary and strict diff both rejected the supplied cap violation
+Scope: this local CLI behavior only; no external evidence or business outcome was checked.
+```
+
+This reproduces a **real bug fixed in this repo**: strict comparisons once
+accepted an input that strict summaries rejected. Both now reject the
+intentionally invalid fixture. The reproduction script exits `0` when it
+observes the expected behavior. [Inspect the input, the vendored pre-fix
+checker, and the limits →](example/strict-fix/CASE.md)
 
 ## Help test the idea
 

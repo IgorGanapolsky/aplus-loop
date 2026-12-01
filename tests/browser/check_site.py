@@ -118,6 +118,8 @@ def check_page(page, url, width, height, output, name, expected_output):
     require(page.url.endswith("#first-check"), "Primary action did not navigate to the first check")
     top = page.locator("#check-title").bounding_box()["y"]
     require(0 <= top < height / 2, "First-check heading is not visible after navigation")
+    # Let the anchor scroll paint before saving the viewport evidence.
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     page.screenshot(path=str(output / (name + "-first-check.png")))
     require(not errors, "Browser errors: " + repr(errors))
     return metrics
@@ -129,8 +131,9 @@ def main():
     args = parser.parse_args()
     output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    reproduction = subprocess.run([sys.executable, str(ROOT / "example/strict-fix/reproduce.py")],
-                                 cwd=ROOT, check=True, capture_output=True, text=True)
+    demo_check = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/battery.py"), str(ROOT / "example/DEMO.md"), "--strict"],
+        cwd=ROOT, check=True, capture_output=True, text=True)
     reports = []
     with serve_checkout() as url, sync_playwright() as playwright:
         for browser_name in ("chromium", "webkit"):
@@ -153,7 +156,7 @@ def main():
                                   "height": height, "theme": theme}
                         try:
                             report["metrics"] = check_page(page, url, width, height, output,
-                                                           name, reproduction.stdout)
+                                                           name, demo_check.stdout)
                             report["status"] = "passed"
                             print("PASS " + name, flush=True)
                         except Exception as error:

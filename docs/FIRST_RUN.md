@@ -1,47 +1,46 @@
 # Your first useful cycle
 
-Start with a check you can reproduce, then use the same discipline for your
-own work. Python 3.8+ is required. The validator and installer make no network
-requests and call no model; the optional recorder runs your chosen command.
+Use one task in your project: record a baseline, make one bounded change,
+run the actual check again, and keep the result. Python 3.8+ is required.
+The demo and installer need no account, API key, or model call.
+The optional check recorder executes the command you explicitly supply.
 
-## 1. Run the public engineering case
+## 1. Check the local tool
 
 From the repository root:
-
-```sh
-python3 example/strict-fix/reproduce.py
-```
-
-The checker should reject the deliberately invalid fixture in both modes:
-`summary=1, diff=1`. The reproduction script exits 0 when that happens.
-[Read the case](../example/strict-fix/CASE.md) for the vendored pre-fix checker,
-the command that reproduces its historical mismatch, and the exact scope of
-the result. The original patch and CI history are not available in the
-recreated repository; the baseline and current checker can both be run locally.
-
-For an ordinary successful table validation:
 
 ```sh
 python3 scripts/battery.py example/DEMO.md --strict
 ```
 
-This separate demo is fictional: three active rows, one inactive row, and an
-active average of 45.0/100. It teaches the format, not a customer outcome.
+Expect exit `0`, three active rows, and an active average of 45.0/100.
+This confirms that the checker runs on the supplied table. Continue below
+to install it and record a task of your own.
+
+### Fixture
+
+The [demo](../example/DEMO.md) contains invented teaching observations about
+visits, readers, and validation checks. Its three active grades are 18, 45,
+and 72; the retired row's grade of 3 is excluded from the average.
+All counts, grades, dates, and outcomes are fictional. This fixture explains
+the format and represents no customer result or independently completed cycle.
 
 ## 2. Install the complete tools in a project
 
 ```sh
-python3 scripts/install.py --target /path/to/your-project --agent both
+python3 scripts/install.py --target "/path/to/your-project" --agent none
 ```
 
-Choose `claude`, `cursor`, `both`, or `none` for the adapter. The installer
+Replace the path with your project directory. Use `--agent claude`,
+`--agent cursor`, or `--agent both` to add an adapter. The installer
 creates a starter tracker only when none exists. It
 preserves existing instruction files, rejects conflicting A+ Loop files
 before writing, and skips identical installed files. It starts no worker.
 
-From your project root, validate the copied demo:
+Switch to your project root and validate the copied demo:
 
 ```sh
+cd "/path/to/your-project"
 python3 tools/aplus-loop/battery.py tools/aplus-loop/DEMO.md --strict
 ```
 
@@ -97,7 +96,8 @@ python3 tools/aplus-loop/battery.py TRACKER.md --check-cycle --json
 
 The result distinguishes **record complete** from what the **reported state and verdict** claim.
 It also states that evidence verification was not performed by the checker.
-The tool never executes your recorded check or opens evidence references.
+This command checks the written record; it does not execute the acceptance
+check or open evidence references.
 A complete record can report passed, failed, blocked, or unknown.
 
 Add `--strict` when you also want complete assessed rows and the applicable
@@ -127,6 +127,24 @@ A score point is not a measured percentage improvement.
 Ordinary row warnings are nonfatal without `--strict`; cycle incompleteness
 is fatal whenever `--check-cycle` is requested. Complete blocked or failed
 records can exit 0 because the check concerns the record, not task success.
+
+## Optional: reproduce the historical checker bug
+
+From the original A+ Loop source checkout:
+
+```sh
+python3 example/strict-fix/reproduce.py
+```
+
+The checker should reject the deliberately invalid fixture in both modes:
+`summary=1, diff=1`. The reproduction script exits 0 when that happens.
+[Read the case](../example/strict-fix/CASE.md) for the vendored pre-fix checker,
+the command that reproduces its historical mismatch, and the exact scope of
+the result. The original patch and CI history are not available in the
+recreated repository; the baseline and current checker can both be run locally.
+
+This is an optional engineering example. Your own cycle uses your own
+baseline, actual acceptance check, and recorded result.
 
 ## Share what happened
 

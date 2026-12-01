@@ -98,6 +98,10 @@ jobs:
   site:
     name: Site layout and navigation
     runs-on: ubuntu-24.04
+    container:
+      # Keep this version aligned with tests/browser/requirements.txt.
+      image: mcr.microsoft.com/playwright/python:v1.62.0-noble
+      options: --init --ipc=host
     timeout-minutes: 10
     permissions:
       contents: read
@@ -108,8 +112,6 @@ jobs:
           python-version: "3.12"
       - name: Install browser test dependency
         run: python -m pip install -r tests/browser/requirements.txt
-      - name: Install Chromium and WebKit
-        run: python -m playwright install --with-deps chromium webkit
       - name: Check phone, tablet, and desktop layouts
         run: python tests/browser/check_site.py
       - name: Save screenshots and layout measurements
