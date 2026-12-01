@@ -161,6 +161,15 @@ approval. The [weekly revenue cycle](prompts/weekly-revenue-cycle.md) prompt
 adds sourced prospects, writes first messages into the queue and proposes one
 checkout experiment. [Scoring, columns and limits](docs/REVENUE_LOOP.md).
 
+### Score the revenue funnel and pick today's one move
+
+`funnel.py` reads the evidence log, scores visitors, downloads, checkout and
+paid against your targets, names the bottleneck, and prints that stage's
+playbook action for the day. Missing or stale numbers are `unknown`, never
+zero, and zero paid customers caps the score at 39. `--history` flags a
+bottleneck that has not moved in 7 days. [What 100/100 means for a money
+loop, as ten evidence checks](docs/MONEY_LOOP.md).
+
 ### Hold back "done" until there is a receipt
 
 `claim_gate.py` is an optional Claude Code Stop hook. When the agent's final

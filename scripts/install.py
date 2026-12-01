@@ -19,6 +19,8 @@ BUNDLE = [("scripts/battery.py", "tools/aplus-loop/battery.py"),
           ("scripts/followup.py", "tools/aplus-loop/followup.py"),
           ("scripts/scorecard.py", "tools/aplus-loop/scorecard.py"),
           ("prompts/weekly-revenue-cycle.md", "tools/aplus-loop/WEEKLY_REVENUE_CYCLE.md"),
+          ("scripts/funnel.py", "tools/aplus-loop/funnel.py"),
+          ("docs/MONEY_LOOP.md", "tools/aplus-loop/MONEY_LOOP.md"),
           ("starters/outreach.md", "tools/aplus-loop/OUTREACH_STARTER.md"),
           ("TRACKER.template.md", "tools/aplus-loop/TRACKER.template.md"),
           ("RUBRIC.md", "tools/aplus-loop/RUBRIC.md"),
@@ -46,7 +48,7 @@ def installation_plan(agent):
         content = (ROOT / source).read_bytes()
         if source in ("TRACKER.template.md", "docs/CYCLE_RECORD.md", "docs/INSTALLED.md", "docs/CHECK_RECEIPTS.md",
                       "docs/VERIFIED_FACTS.md", "docs/EVIDENCE.md", "starters/outreach.md", "docs/FOLLOWUPS.md", "docs/REVENUE_LOOP.md",
-                      "prompts/weekly-revenue-cycle.md"):
+                      "prompts/weekly-revenue-cycle.md", "docs/MONEY_LOOP.md"):
             text = content.decode("utf-8").replace("python3 scripts/battery.py", "python3 tools/aplus-loop/battery.py")
             text = text.replace("(docs/CYCLE_RECORD.md)", "(CYCLE_RECORD.md)")
             if source == "docs/INSTALLED.md":
@@ -71,6 +73,11 @@ def installation_plan(agent):
                 text = text.replace("scripts/followup.py", "tools/aplus-loop/followup.py")
                 text = text.replace("](../example/followups/README.md)",
                                     "](https://github.com/IgorGanapolsky/aplus-loop/tree/main/example/followups)")
+            if source == "docs/MONEY_LOOP.md":
+                for name in ("collect.py", "funnel.py"):
+                    text = text.replace("scripts/" + name, "tools/aplus-loop/" + name)
+                text = text.replace("See `example/funnel/`",
+                                    "See https://github.com/IgorGanapolsky/aplus-loop/tree/main/example/funnel")
             if source == "docs/EVIDENCE.md":
                 text = text.replace("scripts/collect.py", "tools/aplus-loop/collect.py")
                 text = text.replace("scripts/battery.py", "tools/aplus-loop/battery.py")
