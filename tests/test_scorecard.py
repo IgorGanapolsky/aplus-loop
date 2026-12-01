@@ -41,6 +41,11 @@ class ScorecardTests(unittest.TestCase):
         self.dir = Path(self.directory.name)
         self.queue = self.dir / "queue.jsonl"
 
+    def write(self, text):
+        path = self.dir / "custom.csv"
+        path.write_text(text, encoding="utf-8")
+        return path
+
     def leads(self, body):
         path = self.dir / "leads.csv"
         path.write_text(HEADER + body, encoding="utf-8")
@@ -88,12 +93,27 @@ class ScorecardTests(unittest.TestCase):
         self.assertEqual((report["drafts_waiting"], report["oldest_draft_days"]), (1, 4))
         self.assertFalse(report["quota_met"]["approvals"])
 
-    def test_approved_follow_ups_count_toward_the_send_quota(self):
+    def test_sent_follow_ups_count_toward_the_send_quota_but_approvals_alone_do_not(self):
         entries = {str(i): {"id": str(i), "kind": "message_to_lead", "queued_at": "2026-11-28T12:00:00Z"} for i in range(5)}
         decisions = {str(i): {"id": str(i), "decision": "approved", "decided_at": "2026-11-29T12:00:00Z"} for i in range(5)}
         report = scorecard.week_report([], date(2026, 12, 1), entries, decisions, now=NOW)
-        self.assertEqual(report["followups_approved"], 5)
+        self.assertEqual((report["followups_approved"], report["followups_sent"]), (5, 0))
+        self.assertFalse(report["quota_met"]["sends"])
+        rows = "".join("L{},sent,2026-11-10,,,,1,,,\n".format(i) for i in range(5))
+        leads, errors = followup.read_leads(self.write("name,stage,stage_date,channel,contact,context,"
+                                                       "followups_sent,source,added,last_followup\n" + rows.replace(
+                                                           ",1,,,\n", ",1,,,2026-11-29\n")))
+        self.assertEqual(errors, [])
+        report = scorecard.week_report(leads, date(2026, 12, 1), entries, decisions, now=NOW)
+        self.assertEqual((report["followups_sent"], report["sent_first_messages"]), (5, 0))
         self.assertTrue(report["quota_met"]["sends"])
+
+    def test_a_follow_up_on_an_old_reply_is_not_a_new_reply(self):
+        leads, _ = followup.read_leads(self.write("name,stage,stage_date,followups_sent,last_followup\n"
+                                                  "Ada,reply,2026-11-10,1,2026-11-30\n"))
+        report = scorecard.week_report(leads, date(2026, 12, 1), now=NOW)
+        self.assertEqual((report["replies"], report["followups_sent"]), (0, 1))
+        self.assertTrue(report["nothing_moved"])
 
     def test_example_cli_and_json(self):
         result = run(SCORECARD, str(EXAMPLE / "leads.csv"), "--evidence-log", str(EXAMPLE / "metrics.jsonl"),

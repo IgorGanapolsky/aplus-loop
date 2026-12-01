@@ -11,8 +11,8 @@ Score (out of 100) counts outcomes, not effort:
   50  at least one paid order this week (from a fetched Stripe record, else
       from a lead marked paid this week)
   25  at least one reply from a named lead (15), at least one call or trial (+10)
-  25  activity, capped: new prospects quota (10), first messages and
-      follow-ups sent quota (10), no draft waiting for approval over 2 days (5)
+  25  activity, capped: new prospects quota (10), first messages sent (stage
+      sent this week) plus follow-ups sent (last_followup this week) quota (10), no draft waiting for approval over 2 days (5)
 A week of perfect activity with no reply scores 25. That is the point.
 """
 
@@ -67,7 +67,10 @@ def week_report(leads, end, queue_entries=None, decisions=None, stripe=None,
     count = lambda stages: sum(1 for lead in moved if lead["stage"] in stages)  # noqa: E731
     prospects = sum(1 for lead in leads if in_week(lead.get("added"))
                     or (lead.get("added") is None and lead["stage"] == "prospect" and in_week(lead["stage_date"])))
+    # stage_date moves only when the lead does something, and last_followup only when a
+    # follow-up goes out, so an old reply is never counted again because of a nudge.
     sent_first = count({"sent"})
+    sent_followups = sum(1 for lead in leads if in_week(lead.get("last_followup")))
     approved_followups = 0
     for decision in (decisions or {}).values():
         entry = (queue_entries or {}).get(decision["id"], {})
@@ -91,7 +94,7 @@ def week_report(leads, end, queue_entries=None, decisions=None, stripe=None,
     score = 50 if paid_known else 0
     score += (15 if replies else 0) + (10 if calls else 0)
     activity = {"prospects": prospects >= prospect_quota,
-                "sends": sent_first + approved_followups >= send_quota,
+                "sends": sent_first + sent_followups >= send_quota,
                 "approvals": not any(age > 2 for age in stale_drafts)}
     score += (10 if activity["prospects"] else 0) + (10 if activity["sends"] else 0) + (5 if activity["approvals"] else 0)
     revenue = stripe.get("net_revenue_usd")
@@ -100,7 +103,7 @@ def week_report(leads, end, queue_entries=None, decisions=None, stripe=None,
         "paid_orders": paid_orders, "paid_orders_source": "stripe" if paid_record else "leads csv (stripe not fetched)",
         "paid_leads": paid_from_leads, "net_revenue_usd": revenue["value"] if revenue else None,
         "replies": replies, "calls": calls, "sent_first_messages": sent_first,
-        "followups_approved": approved_followups, "new_prospects": prospects,
+        "followups_sent": sent_followups, "followups_approved": approved_followups, "new_prospects": prospects,
         "checkout": {name: stripe[key]["value"] for name, key in (("opened", "checkout_sessions"),
                                                                     ("with_email", "checkout_sessions_with_email"),
                                                                     ("paid", "checkout_sessions_paid")) if key in stripe},
@@ -126,9 +129,10 @@ def headline(report):
 def print_report(report):
     print(headline(report))
     print("Score: {}/100 (50 paid order, 25 replies and calls, 25 activity at most)".format(report["score"]))
-    print("Funnel this week: {} new prospects, {} first messages sent, {} follow-ups approved, {} replies, "
-          "{} calls, {} paid (leads CSV)".format(report["new_prospects"], report["sent_first_messages"],
-                                                  report["followups_approved"], report["replies"],
+    print("Funnel this week: {} new prospects, {} first messages sent, {} follow-ups sent ({} approved), "
+          "{} replies, {} calls, {} paid (leads CSV)".format(report["new_prospects"], report["sent_first_messages"],
+                                                  report["followups_sent"], report["followups_approved"],
+                                                  report["replies"],
                                                   report["calls"], report["paid_leads"]))
     checkout = report["checkout"]
     if checkout:
@@ -140,7 +144,7 @@ def print_report(report):
     quota, met = report["quota"], report["quota_met"]
     print("Quota: prospects {}/{} {}, sends {}/{} {}".format(
         report["new_prospects"], quota["prospects"], "met" if met["prospects"] else "MISSED",
-        report["sent_first_messages"] + report["followups_approved"], quota["sends"],
+        report["sent_first_messages"] + report["followups_sent"], quota["sends"],
         "met" if met["sends"] else "MISSED"))
     if report["drafts_waiting"]:
         print("{} draft(s) waiting for your approval, oldest {} day(s): followup.py list".format(

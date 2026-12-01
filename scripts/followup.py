@@ -19,8 +19,10 @@ Commands:
   decide ID        record --approve or --reject for one queued draft
 
 Leads CSV columns: name, stage, stage_date (YYYY-MM-DD) are required; channel,
-contact, context, followups_sent, source, added (YYYY-MM-DD) and first_message
-are optional. Stages, in order: prospect, drafted, approved, sent, reply, call,
+contact, context, followups_sent, last_followup (YYYY-MM-DD), source, added
+(YYYY-MM-DD) and first_message are optional. ``stage_date`` is the day the stage
+last changed; ``last_followup`` is the day the last follow-up went out. A lead
+goes quiet from the later of the two. Stages, in order: prospect, drafted, approved, sent, reply, call,
 paid. Leads at paid, lost, declined or done are never followed up.
 
 A ``prospect`` is queued on the first scan, without waiting: with a
@@ -133,11 +135,19 @@ def read_leads(path):
                 except LeadError:
                     errors.append("{}: added {!r} is not YYYY-MM-DD".format(where, row["added"]))
                     continue
+            last_followup = None
+            if row.get("last_followup"):
+                try:
+                    last_followup = parse_day(row["last_followup"], where)
+                except LeadError:
+                    errors.append("{}: last_followup {!r} is not YYYY-MM-DD".format(where, row["last_followup"]))
+                    continue
             if row.get("first_message") and stage != "prospect":
                 errors.append("{}: first_message is only used at stage prospect; clear it once the lead "
                               "moves on".format(where))
                 continue
-            row.update(stage=stage, stage_date=stage_date, followups_sent=int(sent), added=added)
+            row.update(stage=stage, stage_date=stage_date, followups_sent=int(sent), added=added,
+                       last_followup=last_followup)
             leads.append(row)
     return leads, errors
 
@@ -149,6 +159,9 @@ def entry_id(lead):
     if lead["stage"] == "prospect" and lead.get("first_message"):
         # Writing the first message after a reminder queues the message itself.
         key += "\x1f" + lead["first_message"]
+    if lead.get("last_followup"):
+        # A sent follow-up restarts the clock without changing the stage.
+        key += "\x1f" + lead["last_followup"].isoformat()
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
@@ -200,7 +213,8 @@ def scan(leads, today, threshold, queued, max_followups=1, business_days=False, 
     for lead in leads:
         if lead["stage"] in TERMINAL:
             continue
-        days = days_between(lead["stage_date"], today, business_days)
+        quiet_since = max(day for day in (lead["stage_date"], lead.get("last_followup")) if day)
+        days = days_between(quiet_since, today, business_days)
         identifier = entry_id(lead)
         base = {"lead": lead["name"], "stage": lead["stage"], "days": days, "id": identifier}
         if days < 0:
@@ -297,8 +311,9 @@ def main(argv=None):
                 print("Send it yourself, then set the lead's stage to sent, stage_date to the send day, "
                       "and clear first_message.")
             elif args.approve:
-                print("Send it yourself, then set the lead's stage_date to the send day "
-                      "and add 1 to followups_sent.")
+                print("Send it yourself, then set the lead's last_followup to the send day "
+                      "and add 1 to followups_sent. Leave stage and stage_date as they are: "
+                      "they change only when the lead does something.")
             return 0
         if args.days < 1 or args.max_followups < 0:
             parser.error("--days must be at least 1 and --max-followups at least 0")

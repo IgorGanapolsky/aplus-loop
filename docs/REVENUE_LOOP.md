@@ -36,7 +36,7 @@ The score is out of 100 and counts outcomes first:
 | 15 | at least one reply from a named lead |
 | 10 | at least one call or trial |
 | 10 | new prospects quota met (`--prospect-quota`, default 10) |
-| 10 | first messages plus approved follow-ups quota met (`--send-quota`, default 5) |
+| 10 | sends quota met: leads moved to `sent` this week plus follow-ups with `last_followup` this week (`--send-quota`, default 5) |
 | 5 | no draft waiting for approval longer than 2 days |
 
 Perfect activity with no reply scores 25. Only buyers move it past that.
