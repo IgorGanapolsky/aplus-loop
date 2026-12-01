@@ -167,6 +167,8 @@ class FakeHost(BaseHTTPRequestHandler):
         return self.send(200, json.dumps({"columns": ["visitors_7d", "pricing_7d"], "results": [[41, 8]]}).encode())
 
     def do_GET(self):
+        if self.path == "/summary":
+            return self.send(200, json.dumps({"a": {"v": 5}, "b": {"v": None, "reason": "x"}, "c": 2.5}).encode())
         if self.path.startswith("/repos/acme/app/releases"):
             page = "page=2" in self.path
             releases = [] if page else [
@@ -205,6 +207,15 @@ class KeylessCollectors(unittest.TestCase):
     def test_github_downloads_rejects_bad_repo(self):
         with self.assertRaises(collect.CollectError):
             collect.collect_github_downloads("not a repo")
+
+    def test_json_map_reads_several_numbers_and_skips_nulls(self):
+        records = collect.collect_json(self.base + "/summary", None, None, "", "owner",
+                                       mapping=["app.a=/a/v", "app.b=/b/v", "app.c=/c"])
+        self.assertEqual([(r["metric"], r["value"]) for r in records], [("app.a", 5), ("app.c", 2.5)])
+        with self.assertRaises(collect.CollectError):
+            collect.collect_json(self.base + "/summary", None, None, "", "owner", mapping=["app.b=/b/v", "x=/b/reason"])
+        with self.assertRaises(collect.CollectError):
+            collect.collect_json(self.base + "/summary", None, None, "", "owner", mapping=["bad"])
 
     def test_posthog_one_record_per_column(self):
         with mock.patch.dict(os.environ, {"POSTHOG_PERSONAL_API_KEY": "phx_test", "POSTHOG_PROJECT_ID": "669",

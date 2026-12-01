@@ -521,7 +521,11 @@ def json_pointer(document, pointer):
     return current
 
 
-def collect_json(url, pointer, metric, unit, source, token_env=None, header_envs=(), days=1):
+def collect_json(url, pointer, metric, unit, source, token_env=None, header_envs=(), days=1, mapping=()):
+    """One number (--pointer/--metric), or several from the same response (--map METRIC=POINTER).
+
+    With --map, a pointer whose value is null is reported and skipped (the source said it
+    does not know), so one missing number never loses the others; at least one must be a number."""
     headers = {"Accept": "application/json"}
     if token_env:
         headers["Authorization"] = "Bearer " + require_env(token_env)[0]
@@ -530,17 +534,38 @@ def collect_json(url, pointer, metric, unit, source, token_env=None, header_envs
         if not name or not env:
             raise CollectError("--header-env takes NAME=ENV_VAR, for example X-Api-Key=PLAUSIBLE_KEY")
         headers[name] = require_env(env)[0]
+    pairs = []
+    for item in mapping:
+        name, _, where = item.partition("=")
+        if not name or not where.startswith("/"):
+            raise CollectError("--map takes METRIC=/json/pointer, got {!r}".format(item))
+        pairs.append((name, where))
+    if not pairs:
+        if not pointer or not metric:
+            raise CollectError("give --pointer and --metric, or one or more --map METRIC=POINTER")
+        pairs = [(metric, pointer)]
     raw = http_get(url, headers)
-    value = json_pointer(parse_json(raw, url.split("?")[0]), pointer)
-    if isinstance(value, str):
-        try:
-            value = float(value) if "." in value else int(value)
-        except ValueError:
-            raise CollectError("value at {} is not a number: {!r}".format(pointer, value))
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise CollectError("value at {} is not a number".format(pointer))
-    request = "GET {} pointer {}".format(url.split("?")[0], pointer)
-    return [make_record(metric, value, unit, source, day_window(days), request, hashlib.sha256(raw).hexdigest())]
+    document = parse_json(raw, url.split("?")[0])
+    window, sha = day_window(days), hashlib.sha256(raw).hexdigest()
+    records, skipped = [], []
+    for name, where in pairs:
+        value = json_pointer(document, where)
+        if value is None and len(pairs) > 1:
+            skipped.append(name)
+            print("skipped {}: the source returned null at {}".format(name, where), file=sys.stderr)
+            continue
+        if isinstance(value, str):
+            try:
+                value = float(value) if "." in value else int(value)
+            except ValueError:
+                raise CollectError("value at {} is not a number: {!r}".format(where, value))
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise CollectError("value at {} is not a number".format(where))
+        request = "GET {} pointer {}".format(url.split("?")[0], where)
+        records.append(make_record(name, value, unit, source, window, request, sha))
+    if not records:
+        raise CollectError("every mapped value was null: {}".format(", ".join(skipped)))
+    return records
 
 
 def collect_relay(metric, value, unit, source, raw_file, days):
@@ -680,8 +705,10 @@ def main(argv=None):
 
     generic = sub.add_parser("json", help="one number from any JSON API")
     generic.add_argument("--url", required=True)
-    generic.add_argument("--pointer", required=True, help="JSON pointer to the number, for example /data/0/visitors")
-    generic.add_argument("--metric", required=True)
+    generic.add_argument("--pointer", help="JSON pointer to the number, for example /data/0/visitors")
+    generic.add_argument("--metric")
+    generic.add_argument("--map", action="append", default=[], metavar="METRIC=POINTER",
+                         help="several numbers from one response (repeatable); nulls are skipped and reported")
     generic.add_argument("--unit", default="")
     generic.add_argument("--source", required=True, help="short source name, for example orion")
     generic.add_argument("--token-env", help="env var holding a bearer token")
@@ -714,7 +741,7 @@ def main(argv=None):
             records = collect_github_downloads(args.repo, args.asset_pattern)
         elif args.collector == "json":
             records = collect_json(args.url, args.pointer, args.metric, args.unit, args.source,
-                                   args.token_env, args.header_env, args.days)
+                                   args.token_env, args.header_env, args.days, args.map)
         else:
             records = collect_relay(args.metric, args.value, args.unit, args.source, args.raw, args.days)
         if args.prefix:
