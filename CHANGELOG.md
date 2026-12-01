@@ -7,6 +7,11 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- New `followup.py`: finds leads whose outreach stage has not changed for 3 or
+  more days, drafts one follow-up per lead and stage, and appends it to an
+  approval queue. It never sends; `decide ID --approve|--reject` records the
+  owner's decision. Leads waiting on the owner (drafted, approved) get a
+  reminder instead of a message. The installer adds it with its guide.
 - The CI starter now validates rows only by default; `--run-checks` is a commented
   opt-in. SECURITY.md, README, GATES, INSTALLED, the site and the evidence-runner
   note now state that gates run tracker commands and that `collect.py` uses

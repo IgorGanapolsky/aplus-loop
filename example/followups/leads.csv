@@ -1,0 +1,9 @@
+name,stage,stage_date,channel,contact,context,followups_sent
+Ana Ruiz,sent,2026-11-20,email,ana@example.com,a 20-minute review of your agent logs,0
+Ben Osei,sent,2026-11-27,email,ben@example.com,the referral offer,1
+Cara Lind,approved,2026-11-25,LinkedIn,,,0
+Dev Patel,drafted,2026-11-29,,,,0
+Eli Moss,reply,2026-11-24,email,eli@example.com,,0
+Fay Chen,call,2026-11-23,email,fay@example.com,,0
+Gus Hart,sent,2026-11-29,email,gus@example.com,,0
+Hal Ito,paid,2026-11-10,email,hal@example.com,,0
