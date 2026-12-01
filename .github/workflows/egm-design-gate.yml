@@ -1,0 +1,65 @@
+# Elephant-Goldfish design gate. A PR that changes 400+ lines of code needs a
+# Goldfish-reviewed design (Design: docs/designs/<slug>/) or an
+# "EGM: skip - <category>: <reason>" line. This repo is the gate's home:
+# other repos fetch scripts/egm_design_gate.py from here, pinned by commit.
+# Rules: .claude/skills/egm-run/SKILL.md. Undo: delete this file.
+name: EGM design gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: "0 14 * * 1"   # Mondays 9 AM Eastern: weekly scoreboard issue
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            docs/designs
+            scripts/egm_design_gate.py
+          sparse-checkout-cone-mode: false
+      - name: Use this repo's gate script
+        run: cp scripts/egm_design_gate.py "$RUNNER_TEMP/egm_design_gate.py"
+      - name: List changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/files?per_page=100" \
+            --jq '[.[] | {filename, additions, deletions}]' | jq -s 'add // []' > "$RUNNER_TEMP/files.json"
+      - name: Check design
+        run: python3 "$RUNNER_TEMP/egm_design_gate.py" check --event "$GITHUB_EVENT_PATH" --files "$RUNNER_TEMP/files.json"
+
+  scoreboard:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: scripts/egm_design_gate.py
+          sparse-checkout-cone-mode: false
+      - name: Use this repo's gate script
+        run: cp scripts/egm_design_gate.py "$RUNNER_TEMP/egm_design_gate.py"
+      - name: Update the EGM scoreboard issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EGM_GATE_COMMIT: ${{ github.sha }}
+        run: python3 "$RUNNER_TEMP/egm_design_gate.py" scoreboard --days 7 --issue-title "EGM scoreboard"
