@@ -122,6 +122,30 @@ class ScanTests(unittest.TestCase):
         new, _ = followup.scan(leads, date(2026, 12, 1), 3, {})
         self.assertEqual([entry["contact"] for entry in new], ["sam@one.example", "sam@two.example"])
 
+    def test_a_sent_follow_up_restarts_the_clock_without_moving_the_stage(self):
+        path = self.dir / "leads.csv"
+        path.write_text("name,stage,stage_date,followups_sent,last_followup\n"
+                        "Ada,sent,2026-11-10,1,2026-11-29\nBo,sent,2026-11-10,1,2026-11-20\n"
+                        "Cy,sent,2026-11-10,0,someday\n", encoding="utf-8")
+        leads, errors = followup.read_leads(path)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("last_followup 'someday'", errors[0])
+        report = {line["lead"]: line for line in followup.scan(leads, date(2026, 12, 1), 3, {}, max_followups=2)[1]}
+        self.assertEqual((report["Ada"]["result"], report["Ada"]["days"]), ("fresh", 2))
+        self.assertEqual((report["Bo"]["result"], report["Bo"]["days"]), ("queued", 11))
+        # The same stage and stage_date with a new follow-up day is a new draft, not a duplicate.
+        before = followup.entry_id(leads[1])
+        leads[1]["last_followup"] = date(2026, 11, 25)
+        self.assertNotEqual(followup.entry_id(leads[1]), before)
+
+    def test_approving_a_message_says_to_set_last_followup_not_stage_date(self):
+        path = self.leads("Ada,sent,2026-11-20,email,a@example.com,,0\n")
+        run("--queue", str(self.queue), "scan", str(path), "--today", "2026-12-01")
+        entry = json.loads(self.queue.read_text(encoding="utf-8").splitlines()[0])
+        approved = run("--queue", str(self.queue), "decide", entry["id"], "--approve")
+        self.assertIn("set the lead's last_followup to the send day", approved.stdout)
+        self.assertIn("Leave stage and stage_date as they are", approved.stdout)
+
     def test_missing_required_column_fails(self):
         path = self.dir / "leads.csv"
         path.write_text("name,stage\nAda,sent\n", encoding="utf-8")
@@ -189,6 +213,14 @@ class DecideTests(unittest.TestCase):
             approved = run("--queue", str(queue), "decide", entry["id"], "--approve")
             self.assertIn("Leave followups_sent as it is", approved.stdout)
             self.assertNotIn("add 1 to followups_sent", approved.stdout)
+
+    def test_approve_hint_quotes_a_queue_path_with_spaces(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queue = Path(directory) / "my queue.jsonl"
+            leads = Path(directory) / "leads.csv"
+            leads.write_text(HEADER + "Ada,sent,2026-11-20,email,a@example.com,,0\n", encoding="utf-8")
+            scanned = run("--queue", str(queue), "scan", str(leads), "--today", "2026-12-01")
+            self.assertIn("--queue '{}' decide ID".format(queue), scanned.stdout)
 
     def test_source_has_no_sending_code(self):
         source = SCRIPT.read_text(encoding="utf-8")

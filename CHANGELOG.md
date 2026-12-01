@@ -7,6 +7,20 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- New `scorecard.py`: a weekly scorecard that opens with paid orders and
+  replies, says "Nothing moved." when neither changed, and scores outcomes
+  first (50 paid order, 25 replies and calls, 25 activity at most). It reads
+  the leads CSV, the follow-up queue and a 7-day `collect.py stripe` reading,
+  and points at the funnel step where buyers stop.
+- `followup.py` reads an optional `last_followup` column. A sent follow-up sets it
+  instead of `stage_date`, so the scorecard never counts an old reply again, and
+  the send quota counts follow-ups actually sent, not approvals.
+- `followup.py` has a `prospect` stage, queued on the first scan: a written
+  `first_message` is queued for approval, otherwise a reminder to write one.
+  New optional columns `source` and `added`.
+- New prompt `prompts/weekly-revenue-cycle.md`: measure, clear waiting drafts,
+  add sourced prospects, queue first messages, propose one checkout experiment.
+  The installer adds it, the scorecard and `REVENUE_LOOP.md`.
 - New `followup.py`: finds leads whose outreach stage has not changed for 3 or
   more days, drafts one follow-up per lead and stage, and appends it to an
   approval queue. It never sends; `decide ID --approve|--reject` records the

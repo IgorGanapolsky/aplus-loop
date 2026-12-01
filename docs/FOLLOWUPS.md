@@ -13,11 +13,12 @@ A CSV with one row per named lead. Update a row when the lead moves.
 | Column | Required | Meaning |
 | --- | --- | --- |
 | `name` | yes | The person, as you would greet them |
-| `stage` | yes | `drafted`, `approved`, `sent`, `reply`, `call`, `paid`, or `lost` / `declined` / `done` |
+| `stage` | yes | `prospect`, `drafted`, `approved`, `sent`, `reply`, `call`, `paid`, or `lost` / `declined` / `done` |
 | `stage_date` | yes | `YYYY-MM-DD`, the day the lead reached this stage |
 | `channel`, `contact` | no | Where the message goes (email address, LinkedIn, Bluesky) |
 | `context` | no | What your last message was about, used in the draft |
 | `followups_sent` | no | Follow-ups already sent at this stage (default 0) |
+| `last_followup` | no | `YYYY-MM-DD`, the day the last follow-up went out. The lead goes quiet from the later of this and `stage_date` |
 
 A row with a bad date, an unknown stage or a missing name is an error (exit 1),
 never a silent skip. The good rows are still scanned.
@@ -36,8 +37,10 @@ python3 scripts/followup.py decide ID --approve   # ID from list; or --reject
 - `sent`, `reply` and `call` leads get a short draft to the lead: a nudge after
   no reply, a call offer after a reply, an order ask after a call.
 - A lead is queued once per stage and stage date, so running `scan` every cycle
-  does not pile up duplicates. After sending, set `stage_date` to the send day
-  and add 1 to `followups_sent`.
+  does not pile up duplicates. After sending a follow-up, set `last_followup`
+  to the send day and add 1 to `followups_sent`. Leave `stage` and `stage_date`
+  alone: they change only when the lead does something, so the weekly
+  scorecard never counts an old reply again because you nudged it.
 - `--max-followups` (default 1) stops drafting messages to a lead once that many
   were sent at the same stage. Record the lead as `lost` or wait for a reply.
 - `--days N` changes the 3-day threshold, `--business-days` counts Monday to
@@ -57,5 +60,7 @@ addresses, so keep it out of version control.
 - Calendar days by default; holidays are not skipped.
 - The default drafts are plain and short. Edit them before approving, or give
   your own with `--templates`.
+
+New prospects, first messages and the weekly scorecard: [REVENUE_LOOP.md](REVENUE_LOOP.md).
 
 Synthetic example: [example/followups](../example/followups/README.md).
