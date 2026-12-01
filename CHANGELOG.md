@@ -32,7 +32,6 @@ naming, not a release in the current v0.x sequence.
   `collect.py github-downloads` sums release asset downloads with no key for a
   public repository; `collect.py json --map METRIC=POINTER` (repeatable) records
   several numbers from one response and reports, then skips, null values.
-
 - New `followup.py`: finds leads whose outreach stage has not changed for 3 or
   more days, drafts one follow-up per lead and stage, and appends it to an
   approval queue. It never sends; `decide ID --approve|--reject` records the
@@ -186,8 +185,7 @@ verify.
   `example/synthetic-cycle/` (invented numbers, labeled SYNTHETIC), and
   updated the README, project page and CI to use it. Earlier versions used
   a previous example directory; their tags are not published in this recreated
-  public repository; `collect.py json --map METRIC=POINTER` (repeatable) records
-  several numbers from one response and reports, then skips, null values.
+  public repository.
 - CI also exercises the advertised minimum Python (3.8 on ubuntu-22.04).
 
 ## v0.1.1 — 2026-11-29
