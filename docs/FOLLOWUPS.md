@@ -27,7 +27,7 @@ never a silent skip. The good rows are still scanned.
 ```sh
 python3 scripts/followup.py scan leads.csv              # queue drafts for stale leads
 python3 scripts/followup.py list                        # read them
-python3 scripts/followup.py decide 2ad40d4f1058 --approve   # or --reject
+python3 scripts/followup.py decide c352a3b0c8ba --approve   # or --reject
 ```
 
 - `drafted` and `approved` leads are waiting on the owner, so the queue gets a

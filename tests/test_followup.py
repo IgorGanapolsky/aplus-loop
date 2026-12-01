@@ -109,6 +109,19 @@ class ScanTests(unittest.TestCase):
         self.assertIn("followups_sent 'x'", result.stderr)
         self.assertIn("1 newly queued", result.stdout)  # the good row still counts
 
+    def test_surplus_fields_are_a_row_error(self):
+        path = self.leads("Ada,sent,2026-11-20,email,a@example.com,the pilot, again,0\nDi,sent,2026-11-20,,,,0\n")
+        result = run("--queue", str(self.queue), "scan", str(path), "--today", "2026-12-01")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("line 2: 1 more field(s) than the header", result.stderr)
+        self.assertIn("1 newly queued", result.stdout)
+
+    def test_same_name_different_contact_is_two_leads(self):
+        path = self.leads("Sam Lee,sent,2026-11-20,email,sam@one.example,,0\nSam Lee,sent,2026-11-20,email,sam@two.example,,0\n")
+        leads, _ = followup.read_leads(path)
+        new, _ = followup.scan(leads, date(2026, 12, 1), 3, {})
+        self.assertEqual([entry["contact"] for entry in new], ["sam@one.example", "sam@two.example"])
+
     def test_missing_required_column_fails(self):
         path = self.dir / "leads.csv"
         path.write_text("name,stage\nAda,sent\n", encoding="utf-8")

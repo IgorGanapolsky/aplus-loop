@@ -93,9 +93,13 @@ def read_leads(path):
         missing = [name for name in ("name", "stage", "stage_date") if name not in fields]
         if missing:
             raise LeadError("{}: missing column(s) {}".format(path, ", ".join(missing)))
-        for number, raw in enumerate(reader, start=2):
-            row = {(key or "").strip().lower(): (value or "").strip() for key, value in raw.items()}
-            where = "{} line {}".format(path, number)
+        for raw in reader:
+            where = "{} line {}".format(path, reader.line_num)
+            if raw.get(None):
+                errors.append("{}: {} more field(s) than the header; quote values that contain commas".format(
+                    where, len(raw[None])))
+                continue
+            row = {(key or "").strip().lower(): (value or "").strip() for key, value in raw.items() if key is not None}
             if not any(row.values()):
                 continue
             if not row.get("name"):
@@ -121,7 +125,9 @@ def read_leads(path):
 
 
 def entry_id(lead):
-    key = "\x1f".join((lead["name"].lower(), lead["stage"], lead["stage_date"].isoformat()))
+    # The contact keeps two people with the same name apart.
+    key = "\x1f".join((lead["name"].lower(), lead.get("contact", "").lower(), lead["stage"],
+                        lead["stage_date"].isoformat()))
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
