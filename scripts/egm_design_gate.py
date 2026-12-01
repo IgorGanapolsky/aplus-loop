@@ -19,6 +19,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import sys
 import urllib.error
 import urllib.parse
@@ -179,12 +180,30 @@ def range_files(base: str, head: str, root: Path) -> list:
     return files
 
 
+def head_designs(head: str, root: Path, dest: Path) -> Path:
+    """Export docs/designs as it is in commit `head` into dest; return dest as the root."""
+    (dest / "docs" / "designs").mkdir(parents=True)
+    ls = subprocess.run(["git", "-C", str(root), "ls-tree", "-r", "-z", "--name-only", head, "--", "docs/designs"],
+                        check=True, capture_output=True, text=True).stdout
+    for name in filter(None, ls.split("\0")):
+        blob = subprocess.run(["git", "-C", str(root), "show", f"{head}:{name}"],
+                              check=True, capture_output=True).stdout
+        out = dest / name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(blob)
+    return dest
+
+
 def cmd_check_range(args: argparse.Namespace) -> int:
     """Direct pushes to main (no PR): the commit messages in base..head play the PR body."""
     root = Path(args.root)
     body = subprocess.run(["git", "-C", str(root), "log", "--format=%B", f"{args.base}..{args.head}"],
                           check=True, capture_output=True, text=True).stdout
-    ok, msg = evaluate(body, "", range_files(args.base, args.head, root), root)
+    # Validate the design as committed at --head, not the working tree: an untracked
+    # or uncommitted design must not let a push through.
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = head_designs(args.head, root, Path(tmp))
+        ok, msg = evaluate(body, "", range_files(args.base, args.head, root), tree)
     print(("PASS " if ok else "FAIL ") + msg)
     _summary(f"### Elephant-Goldfish design gate (push)\n\n{'Pass' if ok else 'Fail'}: {msg}")
     return 0 if ok else 1
@@ -210,6 +229,17 @@ class Api:
             yield from batch
             if len(batch) < 100:
                 return
+
+
+def commit_files(api: "Api", sha: str, limit: int = 30) -> list:
+    """All changed files of one commit; GitHub pages the list for big commits."""
+    files: list = []
+    for page in range(1, limit + 1):
+        batch = (api.call(f"/commits/{sha}?per_page=100&page={page}") or {}).get("files") or []
+        files.extend(batch)
+        if len(batch) < 100:
+            break
+    return files
 
 
 def remote_design_ok(api: Api, rel: str, ref: str) -> bool:
@@ -250,7 +280,7 @@ def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
             login = (c.get("author") or {}).get("login", "")
             items.append((c["sha"][:7], login, (c.get("author") or {}).get("type") == "Bot",
                           c["commit"]["message"], c["sha"],
-                          lambda sha=c["sha"]: api.call(f"/commits/{sha}").get("files") or []))
+                          lambda sha=c["sha"]: commit_files(api, sha)))
     else:
         for pr in api.pages("/pulls?state=closed&sort=updated&direction=desc"):
             if pr["updated_at"] < since:

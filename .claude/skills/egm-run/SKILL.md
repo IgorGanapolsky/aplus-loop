@@ -28,7 +28,9 @@ Pinned commit: `d306fb1fe813115d2ee5da11abb3fc949f4962ee`. The repo's
   ```sh
   EGM_SHA=d306fb1fe813115d2ee5da11abb3fc949f4962ee
   EGM_ROOT="${TMPDIR:-/tmp}/egm-$EGM_SHA"
-  [ -d "$EGM_ROOT" ] || { git clone -q https://github.com/google/elephant-goldfish-model "$EGM_ROOT" \
+  # Reuse the folder only if it is still at the pinned commit; otherwise clone it fresh.
+  [ "$(git -C "$EGM_ROOT" rev-parse HEAD 2>/dev/null)" = "$EGM_SHA" ] || { rm -rf "$EGM_ROOT" \
+    && git clone -q https://github.com/google/elephant-goldfish-model "$EGM_ROOT" \
     && git -C "$EGM_ROOT" checkout -q "$EGM_SHA"; }
   ```
 
