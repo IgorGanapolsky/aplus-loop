@@ -10,9 +10,10 @@ raw response, and an id that hashes the record itself. Paste the printed
 checks that the value matches the log and is fresh, and ``--require-fetched``
 flags rows whose evidence was typed by hand.
 
-Collectors: stripe, clarity, appstore, imap, json (any JSON API), relay (a
-number an agent copied from a tool with no API; labeled as relayed, never as
-fetched). Nothing is sent anywhere except the read requests to the source.
+Collectors: stripe, clarity, appstore, imap, posthog (HogQL query, one record
+per named column), github-downloads (release asset downloads; no key needed for
+a public repository), json (any JSON API), relay (a number an agent copied from
+a tool with no API; labeled as relayed, never as fetched). Nothing is sent anywhere except the read requests to the source.
 """
 
 import argparse
@@ -553,6 +554,92 @@ def collect_relay(metric, value, unit, source, raw_file, days):
                         hashlib.sha256(raw).hexdigest(), kind="relayed")]
 
 
+# --- PostHog: one HogQL query, one record per named column -------------------------------------
+
+def http_post_json(url, headers, payload, timeout=60):
+    data = json.dumps(payload).encode("utf-8")
+    request = urllib.request.Request(url, data=data, method="POST", headers=dict(
+        headers, **{"User-Agent": "aplus-loop-collect", "Content-Type": "application/json"}))
+    try:
+        with OPENER.open(request, timeout=timeout) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        detail = error.read()[:300].decode("utf-8", errors="replace")
+        raise HttpStatus(error.code, "{} returned HTTP {}: {}".format(url.split("?")[0], error.code, detail))
+    except urllib.error.URLError as error:
+        raise CollectError("{} could not be reached: {}".format(url.split("?")[0], error.reason))
+
+
+def collect_posthog(query_file, days, unit="people"):
+    """Run a read-only HogQL query. Every result column becomes metric posthog.<column>.
+
+    Env: POSTHOG_PERSONAL_API_KEY (query:read), POSTHOG_PROJECT_ID, optional POSTHOG_HOST
+    (default https://us.posthog.com). The query should return exactly one row of numbers
+    and cover the same --days window it is labeled with."""
+    key, project = require_env("POSTHOG_PERSONAL_API_KEY", "POSTHOG_PROJECT_ID")
+    if not re.match(r"^\d{1,12}$", project):
+        raise CollectError("POSTHOG_PROJECT_ID must be the numeric project id")
+    host = os.environ.get("POSTHOG_HOST", "https://us.posthog.com").rstrip("/")
+    query = Path(query_file).read_text(encoding="utf-8").strip()
+    if not query:
+        raise CollectError("{} is empty".format(query_file))
+    raw = http_post_json("{}/api/projects/{}/query/".format(host, project), {"Authorization": "Bearer " + key},
+                         {"query": {"kind": "HogQLQuery", "query": query}, "name": "aplus-loop collect"})
+    body = parse_json(raw, "PostHog")
+    columns, rows = body.get("columns") or [], body.get("results") or []
+    if len(rows) != 1 or not columns or len(rows[0]) != len(columns):
+        raise CollectError("PostHog query must return exactly one row with named columns (got {} rows)".format(len(rows)))
+    window = day_window(days)
+    request = "POST /api/projects/{}/query HogQL from {} (sha256 {})".format(
+        project, Path(query_file).name, hashlib.sha256(query.encode("utf-8")).hexdigest()[:12])
+    sha = hashlib.sha256(raw).hexdigest()
+    records = []
+    for name, value in zip(columns, rows[0]):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise CollectError("PostHog column {} is not a number: {!r}".format(name, value))
+        records.append(make_record("posthog." + str(name), value, unit, "posthog", window, request, sha))
+    return records
+
+
+# --- GitHub release downloads (public repositories need no token) ------------------------------
+
+def collect_github_downloads(repo, asset_pattern=r"\.dmg$", days=1):
+    """Total download_count of release assets matching a pattern, across all releases.
+
+    The count is cumulative (all time); the window records when it was read. Compare two
+    readings to get downloads in between. GITHUB_TOKEN is optional (rate limit only)."""
+    if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
+        raise CollectError("--repo takes OWNER/NAME")
+    try:
+        pattern = re.compile(asset_pattern)
+    except re.error as error:
+        raise CollectError("--asset-pattern is not a valid regex: {}".format(error))
+    headers = {"Accept": "application/vnd.github+json"}
+    if os.environ.get("GITHUB_TOKEN", "").strip():
+        headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"].strip()
+    digest, total, assets, releases, page = hashlib.sha256(), 0, 0, 0, 1
+    while page <= 20:
+        base = os.environ.get("APLUS_GITHUB_API_BASE", "https://api.github.com").rstrip("/")
+        raw = http_get("{}/repos/{}/releases?per_page=100&page={}".format(base, repo, page), headers)
+        digest.update(raw)
+        body = parse_json(raw, "GitHub")
+        if not isinstance(body, list):
+            raise CollectError("GitHub did not return a release list")
+        for release in body:
+            releases += 1
+            for asset in release.get("assets", []):
+                if pattern.search(str(asset.get("name", ""))):
+                    assets += 1
+                    total += int(asset.get("download_count", 0))
+        if len(body) < 100:
+            break
+        page += 1
+    request = "GET /repos/{}/releases (all pages), assets matching {}".format(repo, asset_pattern)
+    return [make_record("github.release_downloads_total", total, "downloads", "github", day_window(days), request,
+                        digest.hexdigest(), details={"repo": repo, "releases": releases, "assets": assets,
+                                                     "cumulative": True})]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog="Exit codes: 0 collected, 1 collector error, 2 usage error.")
@@ -581,6 +668,15 @@ def main(argv=None):
     imap.add_argument("--sent", default="Sent Messages", help="sent folder (iCloud: 'Sent Messages', Gmail: '[Gmail]/Sent Mail')")
     imap.add_argument("--ignore-from", default=r"no-?reply|notifications?@|mailer-daemon",
                       help="regex of senders that never need a reply")
+
+    posthog = sub.add_parser("posthog", help="numbers from one HogQL query (env POSTHOG_PERSONAL_API_KEY, POSTHOG_PROJECT_ID)")
+    posthog.add_argument("--query-file", required=True, help="file with a one-row HogQL query; each column becomes a metric")
+    posthog.add_argument("--days", type=int, default=7, help="window the query covers")
+    posthog.add_argument("--unit", default="people")
+
+    ghd = sub.add_parser("github-downloads", help="cumulative release asset downloads (no key for public repos)")
+    ghd.add_argument("--repo", required=True, help="OWNER/NAME")
+    ghd.add_argument("--asset-pattern", default=r"\.dmg$", help="regex of asset names to count (default: %(default)s)")
 
     generic = sub.add_parser("json", help="one number from any JSON API")
     generic.add_argument("--url", required=True)
@@ -612,6 +708,10 @@ def main(argv=None):
             records = collect_appstore(args.days, set(args.apple_id) or None, skus=set(args.sku) or None)
         elif args.collector == "imap":
             records = collect_imap(args.days, args.inbox, args.sent, args.ignore_from or None)
+        elif args.collector == "posthog":
+            records = collect_posthog(args.query_file, args.days, args.unit)
+        elif args.collector == "github-downloads":
+            records = collect_github_downloads(args.repo, args.asset_pattern)
         elif args.collector == "json":
             records = collect_json(args.url, args.pointer, args.metric, args.unit, args.source,
                                    args.token_env, args.header_env, args.days)

@@ -43,6 +43,15 @@ jobs:
         run: |
           python scripts/scorecard.py example/revenue-week/leads.csv --evidence-log example/revenue-week/metrics.jsonl --queue "$RUNNER_TEMP/none.jsonl" --week-ending 2026-12-01 | tee "$RUNNER_TEMP/score.txt"
           grep -q "Score: 20/100" "$RUNNER_TEMP/score.txt"
+      - name: Funnel example scores and names the bottleneck
+        run: |
+          python scripts/funnel.py --spec example/funnel/funnel.json --log example/funnel/metrics.jsonl --now 2026-12-01T12:00:00Z | tee "$RUNNER_TEMP/funnel.txt"
+          grep -q "Bottleneck: visitors" "$RUNNER_TEMP/funnel.txt"
+          grep -q "capped at 39" "$RUNNER_TEMP/funnel.txt"
+          rc=0
+          python scripts/funnel.py --spec example/funnel/funnel.json --log example/funnel/metrics.jsonl --now 2026-12-09T12:00:00Z || rc=$?
+          echo "stale funnel exit code: $rc"
+          test "$rc" -eq 1
       - name: Reply-time example records a complete cycle
         run: python scripts/battery.py example/reply-time/TRACKER.md --check-cycle --strict --diff --revenue-stage zero
       - name: Flagship case records a complete cycle

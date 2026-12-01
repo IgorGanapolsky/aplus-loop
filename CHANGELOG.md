@@ -21,6 +21,17 @@ naming, not a release in the current v0.x sequence.
 - New prompt `prompts/weekly-revenue-cycle.md`: measure, clear waiting drafts,
   add sourced prospects, queue first messages, propose one checkout experiment.
   The installer adds it, the scorecard and `REVENUE_LOOP.md`.
+- New `funnel.py` and `docs/MONEY_LOOP.md`: score a revenue funnel (visitors,
+  downloads, checkout, paid) from the evidence log, name the bottleneck, pick
+  that stage's playbook action for the day, and flag a bottleneck that has not
+  moved in 7 days. Missing or stale numbers are unknown, never zero; zero paid
+  caps the score at 39; conversions on fewer than 20 people never count as the
+  bottleneck. MONEY_LOOP.md defines 100/100 as ten evidence checks, two of
+  which are paying customers.
+- `collect.py posthog` runs one read-only HogQL query and records each column;
+  `collect.py github-downloads` sums release asset downloads with no key for a
+  public repository.
+
 - New `followup.py`: finds leads whose outreach stage has not changed for 3 or
   more days, drafts one follow-up per lead and stage, and appends it to an
   approval queue. It never sends; `decide ID --approve|--reject` records the

@@ -1,0 +1,57 @@
+{
+  "name": "Example app (synthetic)",
+  "max_age_hours": 36,
+  "stages": [
+    {
+      "id": "visitors",
+      "label": "Site visitors, 7 days",
+      "metric": "app.posthog.visitors_7d",
+      "target": 300
+    },
+    {
+      "id": "pricing",
+      "label": "Saw pricing",
+      "metric": "app.posthog.pricing_7d",
+      "target_rate": 0.3
+    },
+    {
+      "id": "download",
+      "label": "Downloaded",
+      "metric": "app.posthog.downloads_7d",
+      "target_rate": 0.4
+    },
+    {
+      "id": "checkout",
+      "label": "Started checkout",
+      "metric": "app.posthog.checkouts_7d",
+      "target_rate": 0.1
+    },
+    {
+      "id": "paid",
+      "label": "Paid",
+      "metric": [
+        "app.stripe.paid_charges",
+        "app.posthog.paid_7d"
+      ],
+      "target_rate": 0.3
+    }
+  ],
+  "actions": {
+    "visitors": [
+      "Answer one public question where buyers ask about this problem, with one tagged link.",
+      "Submit to one directory or list that buyers read; log the URL."
+    ],
+    "pricing": [
+      "Move the price and the one-line outcome above the fold."
+    ],
+    "download": [
+      "Cut one step between the pricing section and the download button."
+    ],
+    "checkout": [
+      "Add the most common objection and its answer next to the buy button."
+    ],
+    "paid": [
+      "Email everyone who started checkout in 7 days with a direct, honest offer to help."
+    ]
+  }
+}
