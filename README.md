@@ -26,8 +26,8 @@ Use the loop alongside your execution workflow and existing tests:
 | Layer | What to use | What it establishes | What it does not establish |
 | :--- | :--- | :--- | :--- |
 | **Execution continuity** | Your agent's execution loop | Work continued under that loop's controls | That the result solved the intended problem |
-| **Observed behavior** | `Freshness` column with `--strict` | A row's declared as-of date is within its declared maximum age, compared offline with today's date. | That the data source was actually read or is current. |
-| The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
+| **Declared freshness** | `Freshness` with `source=…; as-of=…; max-age-days=N`, checked with `--strict` | An active row's supplied as-of date is within its declared maximum age, relative to today or `--today`. | That the data source was read or is current. |
+| **Observed behavior** | The acceptance check you actually run | Behavior under the check's stated inputs and conditions | Untested behavior or broader business impact |
 | **Outcome record** | **A+ Loop** | The supplied tracker and cycle record satisfy the requested validation rules | Evidence authenticity, a true reported verdict, or causality |
 
 The workflow asks you to inspect evidence. The validator cannot establish that
