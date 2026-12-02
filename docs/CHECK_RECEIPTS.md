@@ -62,10 +62,13 @@ the command never ran; inspect the project state before deciding to retry.
 A check that has never been seen failing proves little: it may not look at
 the part you changed. Before trusting a passing acceptance check, break the
 thing it is meant to catch, on purpose, and run the same check with
-`--expect-failure`:
+`--expect-failure`. A red control means something only after the same check
+has passed on the unbroken artifact: if that check already fails, a failing
+red control shows nothing, so stop and fix the check or the artifact first.
 
 ```sh
 # Only on a local, reversible copy; never break deployed or shared state.
+# 0. Capture the same check passing on the unbroken artifact (exit 0).
 # 1. Break the behavior the check covers (for example, revert the fix or
 #    change one line), then:
 python3 scripts/capture_check.py --expect-failure \

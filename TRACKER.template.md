@@ -28,7 +28,7 @@ by `--check-cycle`. A complete record is separate from a verified outcome.
 - Baseline and source:
 - One authorized change:
 - Acceptance check:
-- Red control (optional; receipt showing the check fails on a deliberate break):
+- Red control (optional; passing receipt, then one showing the check fails on a deliberate break):
 - Time / iteration limit:
 - Owner and stop condition:
 
