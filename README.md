@@ -198,6 +198,9 @@ After installing the tools, copy the [CI starter](starters/aplus-check.yml) to
 and your completed `TRACKER.md`; change the starter's `main` branch filter if
 your default branch has another name.
 
+For a weekly whole-repo review by SubQ Savant, see
+[docs/SAVANT_REVIEW.md](docs/SAVANT_REVIEW.md).
+
 The workflow runs row validation (`--strict`) on each pull request, on pushes
 to `main`, and once a day on a schedule. It runs no command from the tracker. It
 has no path filter, so you can make "A+ Loop gates" a required status check. It

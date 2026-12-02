@@ -1,0 +1,61 @@
+name: Savant review
+on:
+  schedule:
+    - cron: "17 13 * * 1"   # review, Mondays
+    - cron: "47 13 1 * *"   # eval, 1st of the month
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [review, eval]
+        default: review
+  push:                      # temporary: removed in the last commit before merge
+    branches: [savant-review]
+permissions:
+  contents: read
+  issues: write
+jobs:
+  review:
+    if: github.event.schedule == '17 13 * * 1' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'review')
+    concurrency: { group: "savant-${{ github.repository }}-review", cancel-in-progress: false }
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Savant review
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/savant_review.py run --root . --issue-title "Savant review"
+      - name: Job summary
+        if: always()
+        run: test -f savant-out/savant-report.md && cat savant-out/savant-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: savant-review, path: savant-out/, retention-days: 14, if-no-files-found: ignore }
+  eval:
+    if: github.event.schedule == '47 13 1 * *' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'eval')
+    concurrency: { group: "savant-${{ github.repository }}-eval", cancel-in-progress: false }
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Savant eval
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/savant_review.py eval --root . --plants 5 --issue-title "Savant eval"
+      - name: Job summary
+        if: always()
+        run: test -f savant-out/savant-report.md && cat savant-out/savant-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: savant-eval, path: savant-out/, retention-days: 14, if-no-files-found: ignore }
