@@ -63,4 +63,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EGM_GATE_COMMIT: ${{ github.sha }}
+          EGM_GATE_START: "2026-12-01T19:29:44Z"  # PR #35 merged; earlier merges are listed, not scored
         run: python3 "$RUNNER_TEMP/egm_design_gate.py" scoreboard --days 7 --issue-title "EGM scoreboard"

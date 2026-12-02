@@ -81,12 +81,23 @@ def legacy_review_ok(text: str) -> bool:
     return not any(NOGO_RE.match(l) for l in head)
 
 
-def design_status(names: set[str], report_text: str, legacy_review: bool) -> str | None:
+# The three Goldfish stages Google's post names: comprehension check, antagonistic
+# (critic) review, and the implementation-readiness go/no-go. Each leaves a report.
+STAGE_REPORTS = ("comprehension_report.md", "critic_report.md", "implementation_readiness_report.md")
+# Sections the post says a design doc holds besides the problem and plan.
+REQUIRED_SECTIONS = (
+    ("Alternatives Considered", re.compile(r"^#{1,4}[ \t]+Alternatives\b", re.I | re.M)),
+    ("Implementation Plan (the files to change)", re.compile(r"^#{1,4}[ \t]+(Detailed[ \t]+)?Implementation[ \t]+Plan\b", re.I | re.M)),
+)
+
+
+def design_status(names: set[str], report_text: str, legacy_review: bool, design_text: str = "") -> str | None:
     """Return None when the design is ready, else the reason it is not.
 
     names: file names in the design folder. report_text: text of
     consolidated_review_report.md ('' if absent). legacy_review: for a
     single-file design, whether <name>.review.md exists beside it.
+    design_text: text of design.md.
     """
     if legacy_review:
         return None
@@ -94,6 +105,13 @@ def design_status(names: set[str], report_text: str, legacy_review: bool) -> str
         return "has no design.md (rename design_draft.md once the readiness stage has no open blocker)"
     if "consolidated_review_report.md" not in names:
         return "has no consolidated_review_report.md from a Goldfish review"
+    missing = [r for r in STAGE_REPORTS if r not in names]
+    if missing:
+        return ("is missing Goldfish stage report(s): " + ", ".join(missing)
+                + " (comprehension, antagonistic critic and readiness each leave one)")
+    gaps = [label for label, rx in REQUIRED_SECTIONS if not rx.search(design_text)]
+    if gaps:
+        return "design.md has no section: " + "; ".join(gaps)
     head = [l.strip() for l in report_text.splitlines() if l.strip()][:VERDICT_LINES]
     if not any(VERDICT_RE.match(l) for l in head):
         return ("review report does not start with 'EGM verdict: GO (open blockers: 0)' "
@@ -118,8 +136,9 @@ def check_local(rel: str, root: Path) -> str | None:
             return f"{rel}: its review says EGM verdict: NO-GO. Fix the blockers and update the review first."
         return None
     names = {p.name for p in path.iterdir() if p.is_file()}
-    report = path / "consolidated_review_report.md"
-    why = design_status(names, report.read_text(errors="replace") if report.is_file() else "", False)
+    report, doc = path / "consolidated_review_report.md", path / "design.md"
+    why = design_status(names, report.read_text(errors="replace") if report.is_file() else "", False,
+                        doc.read_text(errors="replace") if doc.is_file() else "")
     return f"{rel} {why}" if why else None
 
 
@@ -234,6 +253,14 @@ class Api:
                 return
 
 
+def pr_bodies(api: "Api", sha: str) -> list:
+    """Bodies of the PRs a commit belongs to (a squash merge keeps the line there)."""
+    try:
+        return [p.get("body") or "" for p in (api.call(f"/commits/{sha}/pulls") or []) if isinstance(p, dict)]
+    except urllib.error.URLError:
+        return []
+
+
 def commit_files(api: "Api", sha: str, limit: int = 30) -> list:
     """All changed files of one commit; GitHub pages the list for big commits."""
     files: list = []
@@ -264,26 +291,33 @@ def remote_design_ok(api: Api, rel: str, ref: str) -> bool:
             return legacy_review_ok(text)
         return False
     names = {i["name"] for i in listing if i.get("type") == "file"}
-    text = ""
-    if "consolidated_review_report.md" in names:
-        import base64
-        blob = api.call(f"/contents/{urllib.parse.quote(rel)}/consolidated_review_report.md{q}")
-        text = base64.b64decode(blob.get("content", "")).decode(errors="replace")
-    return design_status(names, text, False) is None
+    import base64
+
+    def read(name: str) -> str:
+        if name not in names:
+            return ""
+        blob = api.call(f"/contents/{urllib.parse.quote(rel)}/{name}{q}")
+        return base64.b64decode((blob or {}).get("content", "") or "").decode(errors="replace")
+
+    try:
+        return design_status(names, read("consolidated_review_report.md"), False, read("design.md")) is None
+    except urllib.error.URLError:  # a report or design.md could not be fetched: not verified
+        return False
 
 
 def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
     api = api or Api(os.environ["GH_TOKEN"], os.environ["REPO"])
     since = (datetime.now(timezone.utc) - timedelta(days=args.days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    items = []  # (label, login, is_bot, body, ref, files_fn)
+    items = []  # (label, login, is_bot, body, ref, files_fn, when)
     if getattr(args, "mode", "prs") == "commits":  # repos that push straight to main
         for c in api.pages(f"/commits?since={since}"):
             if len(c.get("parents") or []) > 1:
                 continue
             login = (c.get("author") or {}).get("login", "")
+            when = ((c.get("commit") or {}).get("committer") or {}).get("date", "")
             items.append((c["sha"][:7], login, (c.get("author") or {}).get("type") == "Bot",
                           c["commit"]["message"], c["sha"],
-                          lambda sha=c["sha"]: commit_files(api, sha)))
+                          lambda sha=c["sha"]: commit_files(api, sha), when))
     else:
         for pr in api.pages("/pulls?state=closed&sort=updated&direction=desc"):
             if pr["updated_at"] < since:
@@ -291,15 +325,23 @@ def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
             if pr.get("merged_at") and pr["merged_at"] >= since:
                 items.append((f"#{pr['number']}", pr["user"]["login"], pr["user"].get("type") == "Bot",
                               pr.get("body") or "", pr["merge_commit_sha"] or pr["head"]["sha"],
-                              lambda n=pr["number"]: list(api.pages(f"/pulls/{n}/files"))))
+                              lambda n=pr["number"]: list(api.pages(f"/pulls/{n}/files")), pr["merged_at"]))
     merged = items
+    gate_start = getattr(args, "gate_start", "") or ""
     needed, designed, linked, unaccounted, skips = 0, 0, [], [], {c: 0 for c in SKIP_CATEGORIES}
-    for label, login, is_bot, raw, ref, files_fn in items:
+    before = []
+    commits_mode = getattr(args, "mode", "prs") == "commits"
+    for label, login, is_bot, raw, ref, files_fn, when in items:
         if login in BOT_LOGINS or is_bot:
             continue
         if code_lines(files_fn()) < MIN_CODE_LINES:
             continue
+        if gate_start and when and when[:len(gate_start)] < gate_start:
+            before.append(label)  # merged before the gate existed: listed, not scored
+            continue
         needed += 1
+        if commits_mode:  # a squash-merged PR keeps its Design:/skip line in the PR body, not the commit
+            raw = raw + "\n" + "\n".join(pr_bodies(api, ref))
         body = strip_comments(raw)
         d, s = DESIGN_RE.search(body), SKIP_RE.search(body)
         if d:  # same precedence as the gate: a Design line is judged on its own
@@ -331,7 +373,9 @@ def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
             f"|---|---|---|---|---|\n| {len(merged)} | {needed} | {designed} | {sum(skips.values())} | {len(unaccounted)} |\n\n"
             f"Coverage: **{pct}%** (target 80%; reviewed designs plus skips other than 'other'). "
             f"Reviewed designs alone: {design_pct}%. Skips by category: {skip_txt}.\n\n"
-            f"Unaccounted {noun}: {miss}\n\nLinked designs (spot-check that each fits its PR):\n"
+            f"Unaccounted {noun}: {miss}\n\n"
+            + (f"Merged before the gate started ({gate_start}), not scored: {', '.join(before)}\n\n" if before else "")
+            + f"Linked designs (spot-check that each fits its PR):\n"
             + "".join(f"- {x}\n" for x in linked) + ("- none\n" if not linked else "")
             + f"\nAttention: {'; '.join(flags) or 'none'}.\n\nGate script: {gate}\n")
     print(text)
@@ -362,6 +406,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--issue-title", default="")
     s.add_argument("--mode", choices=("prs", "commits"), default="prs",
                    help="commits: count direct pushes to the default branch (repos without PRs)")
+    s.add_argument("--gate-start", default=os.environ.get("EGM_GATE_START", ""),
+                   help="when the gate went live (YYYY-MM-DD or ISO time in UTC); earlier merges are listed but not scored")
     args = ap.parse_args(argv)
     if args.cmd == "check-range":
         return cmd_check_range(args)

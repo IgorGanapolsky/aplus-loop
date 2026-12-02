@@ -10,6 +10,14 @@ SPEC = importlib.util.spec_from_file_location(
 gate = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gate)
 
+DOC = "# Feature\n\n## Alternatives Considered\n\nNone fit.\n\n## Detailed Implementation Plan\n\n- app.py\n"
+STAGES = ("comprehension_report.md", "critic_report.md", "implementation_readiness_report.md")
+
+
+def write_stages(d):
+    for name in STAGES:
+        (d / name).write_text("# report\n")
+
 BIG = [{"filename": "src/app.py", "additions": 380, "deletions": 40}]
 SMALL = [{"filename": "src/app.py", "additions": 10, "deletions": 2}]
 FOLDER = "Design: docs/designs/2026-12-03-feature/"
@@ -27,8 +35,9 @@ class GateTest(unittest.TestCase):
     def ready(self, verdict="EGM verdict: GO (open blockers: 0)"):
         d = self.root / "docs/designs/2026-12-03-feature"
         d.mkdir(parents=True)
-        (d / "design.md").write_text("# x")
+        (d / "design.md").write_text(DOC)
         (d / "consolidated_review_report.md").write_text("# Review\n\n" + verdict + "\n")
+        write_stages(d)
         return d
 
     def run_gate(self, body, files=BIG, author="igor"):
@@ -135,8 +144,41 @@ class GateTest(unittest.TestCase):
         body = "```\nDesign: docs/designs/2026-12-03-feature/\n```\n> EGM: skip - other: quoted from elsewhere"
         self.assertFalse(self.run_gate(body)[0])
 
+    def test_missing_stage_report_fails(self):
+        d = self.ready()
+        (d / "critic_report.md").unlink()
+        ok, msg = self.run_gate("Design: docs/designs/2026-12-03-feature/")
+        self.assertFalse(ok)
+        self.assertIn("critic_report.md", msg)
+
+    def test_design_without_alternatives_or_plan_fails(self):
+        d = self.ready()
+        (d / "design.md").write_text("# Feature\n\nJust do it.\n")
+        ok, msg = self.run_gate("Design: docs/designs/2026-12-03-feature/")
+        self.assertFalse(ok)
+        self.assertIn("Alternatives Considered", msg)
+        self.assertIn("Implementation Plan", msg)
+
+    def test_heading_split_across_lines_does_not_count(self):
+        names = {"design.md", "consolidated_review_report.md", *STAGES}
+        split = "#\nAlternatives Considered\n\n#\nImplementation Plan\n"
+        msg = gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, split)
+        self.assertIn("Alternatives Considered", msg or "")
+        nospace = "#Alternatives Considered\n\n#Implementation Plan\n"
+        msg = gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, nospace)
+        self.assertIn("Implementation Plan", msg or "")
+
+    def test_remote_design_fetch_failure_is_not_verified(self):
+        rel = "docs/designs/2026-12-03-feature"
+        listing = [{"name": n, "type": "file"} for n in ("design.md", "consolidated_review_report.md", *STAGES)]
+        import base64
+        report = {"content": base64.b64encode(b"EGM verdict: GO (open blockers: 0)\n").decode()}
+        api = FakeApi([], {}, {"/contents/" + rel: listing, "/contents/" + rel + "/consolidated_review_report.md": report})
+        self.assertFalse(gate.remote_design_ok(api, rel, "abc"))
+
     def test_design_status_rules(self):
-        self.assertIsNone(gate.design_status({"design.md", "consolidated_review_report.md"}, "EGM verdict: GO (open blockers: 0)", False))
+        names = {"design.md", "consolidated_review_report.md", *STAGES}
+        self.assertIsNone(gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, DOC))
         self.assertIsNone(gate.design_status(set(), "", True))
         self.assertTrue(gate.design_status({"design.md"}, "", False))
 
@@ -216,8 +258,9 @@ class CheckRangeTest(unittest.TestCase):
     def _write_design(self, root, slug="2026-12-01-app"):
         d = Path(root, "docs", "designs", slug)
         d.mkdir(parents=True)
-        (d / "design.md").write_text("# App\n")
+        (d / "design.md").write_text(DOC)
         (d / "consolidated_review_report.md").write_text("EGM verdict: GO (open blockers: 0)\n")
+        write_stages(d)
         return f"docs/designs/{slug}/"
 
     def test_untracked_design_does_not_pass_a_push(self):
@@ -348,13 +391,49 @@ class ScoreboardTest(unittest.TestCase):
         self.assertIn("| 2 | 2 | 0 | 1 | 1 |", text)
         self.assertIn("Unaccounted commits: bbbbbbb", text)
 
+    def _commit_board(self, commits, contents, gate_start=""):
+        import io
+        import contextlib
+        api = FakeApi([], {}, contents)
+        api.pages = lambda path, limit=30: iter(commits if path.startswith("/commits?") else [])
+        args = gate.argparse.Namespace(days=7, issue_title="", mode="commits", gate_start=gate_start)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            gate.cmd_scoreboard(args, api)
+        return out.getvalue()
+
+    def test_commit_mode_reads_the_squashed_prs_body(self):
+        big = [{"filename": "app.py", "additions": 450, "deletions": 0}]
+        sha = "d" * 40
+        commits = [{"sha": sha, "parents": [{}], "author": {"login": "igor", "type": "User"},
+                    "commit": {"message": "Add app (#9)", "committer": {"date": "2026-12-02T10:00:00Z"}}}]
+        out = self._commit_board(commits, {"/commits/" + sha: {"files": big},
+                                           f"/commits/{sha}/pulls": [{"body": "EGM: skip - generated: fixture data"}]})
+        self.assertIn("| 1 | 1 | 0 | 1 | 0 |", out)
+
+    def test_merges_before_the_gate_are_listed_not_scored(self):
+        big = [{"filename": "app.py", "additions": 450, "deletions": 0}]
+        old, new = "e" * 40, "f" * 40
+        commits = [
+            {"sha": old, "parents": [{}], "author": {"login": "igor", "type": "User"},
+             "commit": {"message": "old big", "committer": {"date": "2026-11-28T10:00:00Z"}}},
+            {"sha": new, "parents": [{}], "author": {"login": "igor", "type": "User"},
+             "commit": {"message": "new big\n\nEGM: skip - generated: fixture data", "committer": {"date": "2026-12-02T10:00:00Z"}}},
+        ]
+        out = self._commit_board(commits, {"/commits/" + old: {"files": big}, "/commits/" + new: {"files": big}},
+                                 gate_start="2026-12-01")
+        self.assertIn("| 2 | 1 | 0 | 1 | 0 |", out)
+        self.assertIn("Merged before the gate started (2026-12-01), not scored: eeeeeee", out)
+        self.assertIn("Coverage: **100%**", out)
+
     def test_coverage_counts_designs_and_justified_skips_not_other(self):
         import base64
         report = base64.b64encode(b"EGM verdict: GO (open blockers: 0)\n").decode()
         contents = {
-            "/contents/docs/designs/f": [{"name": "design.md", "type": "file"},
-                                         {"name": "consolidated_review_report.md", "type": "file"}],
+            "/contents/docs/designs/f": [{"name": n, "type": "file"}
+                                         for n in ("design.md", "consolidated_review_report.md", *STAGES)],
             "/contents/docs/designs/f/consolidated_review_report.md": {"content": report},
+            "/contents/docs/designs/f/design.md": {"content": base64.b64encode(DOC.encode()).decode()},
         }
         prs = [pr(1, "Design: docs/designs/f/"), pr(2, "EGM: skip - mechanical: rename only, no behavior"),
                pr(3, "EGM: skip - other: because I said so ok"), pr(4, "nothing"), pr(5, "small")]
