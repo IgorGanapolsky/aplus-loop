@@ -91,6 +91,11 @@ Give each EGM skill this line in its prompt:
    EGM plugin: google/elephant-goldfish-model@d306fb1
    ```
 
+   The gate also checks that the folder holds the three stage reports
+   Google's post names (`comprehension_report.md`, `critic_report.md`,
+   `implementation_readiness_report.md`) and that `design.md` has an
+   "Alternatives Considered" heading and an "Implementation Plan" heading.
+
    The verdict must be exactly that text, among the first five non-empty
    lines. Only the Elephant session writes it, and only when stage 9 has no
    open blocker. With open blockers write
