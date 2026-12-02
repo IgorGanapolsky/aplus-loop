@@ -395,7 +395,7 @@ def assemble_stream(raw: bytes) -> dict:
             return json.loads(text)
         except ValueError:
             raise OutputError("invalid-json")
-    content, refusal, finish, usage, done = [], [], None, None, False
+    content, refusal, reasoning, finish, usage, done = [], [], [], None, None, False
     for line in text.splitlines():
         if not line.startswith("data:"):
             continue
@@ -416,13 +416,17 @@ def assemble_stream(raw: bytes) -> dict:
             delta = choice.get("delta") or {}
             if delta.get("content"):
                 content.append(delta["content"])
+            if delta.get("reasoning"):
+                reasoning.append(delta["reasoning"])
             if delta.get("refusal"):
                 refusal.append(delta["refusal"])
             if choice.get("finish_reason"):
                 finish = choice["finish_reason"]
     if not done:
+        tail = "".join(reasoning)[-300:].replace("\n", " ")
         raise ApiError(200, "stream_cut", f"stream ended before [DONE] after {len(raw)} bytes"
-                       f" ({sum(len(c) for c in content)} answer characters)")
+                       f" ({sum(len(c) for c in content)} answer, {sum(len(r) for r in reasoning)} reasoning"
+                       f" characters); reasoning tail: {tail}")
     message = {"content": "".join(content) if content else None}
     if refusal:
         message["refusal"] = "".join(refusal)
@@ -844,7 +848,7 @@ def main(argv=None, post=http_post, now=None, api_factory=Api, environ=None) -> 
                 metrics.update(score_recall(plants, findings))
         except (ApiError, OutputError) as error:
             metrics["status"], metrics["reason"] = "failed", error.reason
-            print(f"::warning::Savant request failed: {error.reason}: {getattr(error, 'message', '')}"[:400])
+            print(f"::warning::Savant request failed: {error.reason}: {getattr(error, 'message', '')}"[:800])
         except Exception as error:  # never crash the job: record it like any other failure
             metrics["status"], metrics["reason"] = "failed", f"error {type(error).__name__}"
         if isinstance(response, dict) and response.get("usage"):

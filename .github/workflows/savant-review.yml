@@ -30,7 +30,7 @@ jobs:
         env:
           SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/savant_review.py run --root . --effort low --issue-title "Savant review"
+        run: python scripts/savant_review.py run --root . --effort low --max-input-tokens 60000 --issue-title "Savant review"  # TEMP diagnostic size
       - name: Job summary
         if: always()
         run: test -f savant-out/savant-report.md && cat savant-out/savant-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -38,7 +38,7 @@ jobs:
         if: always()
         with: { name: savant-review, path: savant-out/, retention-days: 14, if-no-files-found: ignore }
   eval:
-    if: github.event.schedule == '47 13 1 * *' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'eval')
+    if: github.event.schedule == '47 13 1 * *' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'eval')
     concurrency: { group: "savant-${{ github.repository }}-eval", cancel-in-progress: false }
     runs-on: ubuntu-latest
     timeout-minutes: 35
