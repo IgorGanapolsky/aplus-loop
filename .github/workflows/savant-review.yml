@@ -16,7 +16,7 @@ permissions:
   issues: write
 jobs:
   review:
-    if: github.event.schedule == '17 13 * * 1' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'review')
+    if: github.event.schedule == '17 13 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'review')
     concurrency: { group: "savant-${{ github.repository }}-review", cancel-in-progress: false }
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -59,3 +59,70 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: savant-eval, path: savant-out/, retention-days: 14, if-no-files-found: ignore }
+  probe:                     # temporary: diagnoses streams with no output, removed before merge
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [small-schema, big-plain, big-schema]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Probe ${{ matrix.case }}
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          CASE: ${{ matrix.case }}
+        run: |
+          python - <<'PY'
+          import importlib.util, json, os, sys, time, urllib.request, collections
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location("sr", "scripts/savant_review.py")
+          sr = importlib.util.module_from_spec(spec); sys.modules["sr"] = sr; spec.loader.exec_module(sr)
+          case = os.environ["CASE"]
+          cap = 8000 if case.startswith("small") else 60000
+          sel = sr.select_files(Path("."), core=sr.CORE_DEFAULT, max_input_tokens=cap, week=0)
+          msgs = sr.build_messages(sel)
+          body = {"model": sr.MODEL, "messages": msgs, "reasoning_effort": "low", "max_tokens": 16000, "stream": True}
+          if case.endswith("schema"):
+              body["response_format"] = {"type": "json_schema", "json_schema": {"name": "savant_findings", "strict": True, "schema": sr.FINDINGS_SCHEMA}}
+          else:
+              msgs[0]["content"] += "\nAnswer as plain JSON with keys findings and summary."
+          print(case, "files", len(sel.files), "est tokens", sel.est_input_tokens)
+          req = urllib.request.Request(sr.API_URL, data=json.dumps(body).encode(),
+                                       headers={"Authorization": "Bearer " + os.environ["SUBQ_API_KEY"], "Content-Type": "application/json"})
+          t0 = time.time(); kinds = collections.Counter(); first = {}; samples = []; n = 0; size = 0
+          try:
+              with urllib.request.urlopen(req, timeout=300) as r:
+                  print("status", r.status, "headers", {k: v for k, v in r.headers.items() if k.lower() in ("content-type", "x-request-id", "server", "via")})
+                  for raw in r:
+                      size += len(raw); line = raw.decode("utf-8", "replace").rstrip("\n")
+                      if not line:
+                          continue
+                      n += 1
+                      el = round(time.time() - t0, 1)
+                      if not line.startswith("data:"):
+                          kinds["non-data:" + line[:20]] += 1
+                      else:
+                          d = line[5:].strip()
+                          if d == "[DONE]":
+                              kinds["DONE"] += 1; print("DONE at", el); continue
+                          c = json.loads(d)
+                          ch = c.get("choices") or [{}]
+                          delta = ch[0].get("delta") or {}
+                          key = "keys=" + ",".join(sorted(k for k, v in delta.items() if v)) + (" usage" if c.get("usage") else "") + (" finish=" + str(ch[0].get("finish_reason")) if ch[0].get("finish_reason") else "") + (" error" if c.get("error") else "")
+                          kinds[key] += 1
+                          if key not in first:
+                              first[key] = el; print("first", repr(key), "at", el, line[:240])
+                          if c.get("usage") or c.get("error"):
+                              print(line[:600])
+                      if n in (5, 50, 500, 5000):
+                          print("line", n, "at", el, "bytes", size, line[:200])
+          except Exception as e:
+              print("EXC", type(e).__name__, str(e)[:200])
+          print("total lines", n, "bytes", size, "secs", round(time.time() - t0, 1))
+          for k, v in kinds.most_common(12):
+              print(" ", v, k, "first at", first.get(k))
+          PY
