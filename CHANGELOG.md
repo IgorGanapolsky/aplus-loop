@@ -7,6 +7,16 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- `funnel.py` sets a stretch goal on a stall. When `--history` flags STALLED,
+  `action` becomes a rethink against 10x the bottleneck (the count for the
+  first stage, the conversion rate capped at 100% for later ones), and the
+  paused playbook move is kept in the new `playbook_action` key, which every
+  result now carries. Scores, targets, the revenue cap and exit codes are
+  unchanged. JSON readers of `action` should expect the stretch text on stalled
+  days. `prompts/one-cycle.md` asks for the same stretch on a stalled outcome
+  and for the best measured result and what was never verified in the report.
+  MONEY_LOOP.md check 6 now grades stalled days against `playbook_action`.
+
 - New `scorecard.py`: a weekly scorecard that opens with paid orders and
   replies, says "Nothing moved." when neither changed, and scores outcomes
   first (50 paid order, 25 replies and calls, 25 activity at most). It reads

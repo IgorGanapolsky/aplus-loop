@@ -137,6 +137,27 @@ class FunnelScoring(unittest.TestCase):
         second = funnel.score_funnel(self.spec, logs, self.now.replace(day=2, hour=1))["action"]
         self.assertNotEqual(first, second)
 
+    def test_stretch_on_a_later_stage_uses_the_rate(self):
+        write_log(self.log, {"app.posthog.visitors_7d": 400, "app.posthog.pricing_7d": 12,
+                             "app.posthog.downloads_7d": 10, "app.posthog.checkouts_7d": 1,
+                             "app.stripe.paid_charges": 0})
+        result = funnel.score_funnel(self.spec, funnel.latest_records(self.log), self.now)
+        self.assertEqual(result["bottleneck"], "pricing")
+        result["stall_days"] = 7
+        action = funnel.stretch_action(result)
+        # 3% of 400 -> 30%, about 120 of today's 400; never a count above the stage before it.
+        self.assertIn("a 30% conversion for Saw pricing (from 3%; about 120 of today's 400)", action)
+        result["stages"][1]["rate"] = 0.5
+        self.assertIn("a 100% conversion", funnel.stretch_action(result))
+        result["stages"][1]["rate"] = 0.0004
+        self.assertIn("a 0.4% conversion for Saw pricing (from 0.04%;", funnel.stretch_action(result))
+        result["stages"][1]["rate"] = 1.5
+        self.assertIn("120 for Saw pricing (from 12)", funnel.stretch_action(result))
+        result["stages"][1]["rate"] = 0.0
+        self.assertIn("a first conversion for Saw pricing (from 0 of 400)", funnel.stretch_action(result))
+        result["bottleneck"], result["stages"][0]["value"] = "visitors", 0
+        self.assertIn("at least 1 for Site visitors, 7 days (from 0)", funnel.stretch_action(result))
+
     def test_bad_spec_is_rejected(self):
         bad = Path(self.tmp.name) / "bad.json"
         bad.write_text(json.dumps({"stages": [{"id": "a", "label": "A", "metric": "m", "target": 1},
@@ -161,7 +182,23 @@ class FunnelScoring(unittest.TestCase):
         now = run("2026-12-01T12:00:00Z")
         self.assertEqual(now.returncode, 0, now.stderr)
         self.assertIn("STALLED", now.stdout)
-        self.assertIn("Today's action:", now.stdout)
+        self.assertIn("Today's action: Stretch goal: 410 for Site visitors, 7 days (from 41)", now.stdout)
+        self.assertIn("Playbook move (paused): ", now.stdout)
+        logged = json.loads(history.read_text().splitlines()[-1])
+        self.assertTrue(logged["stalled"])
+        self.assertTrue(logged["action"].startswith("Stretch goal: 410"))
+        self.assertIn(logged["playbook_action"], json.loads(SPEC.read_text())["actions"]["visitors"])
+        # The stretch is a search goal, never a grade: the same log scored without history is identical.
+        plain = subprocess.run([sys.executable, str(FUNNEL), "--spec", str(SPEC), "--log", str(self.log),
+                                "--now", "2026-12-01T12:00:00Z", "--json"], capture_output=True, text=True)
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        plain = json.loads(plain.stdout)
+        self.assertFalse(plain["stalled"])
+        self.assertEqual(plain["action"], plain["playbook_action"])
+        self.assertNotIn("Stretch", plain["action"])
+        for key in ("overall", "revenue_capped", "bottleneck"):
+            self.assertEqual(plain[key], logged[key])
+        self.assertEqual([r["score"] for r in plain["stages"]], [r["score"] for r in logged["stages"]])
         missing = subprocess.run([sys.executable, str(FUNNEL), "--spec", str(SPEC), "--log", str(self.log),
                                   "--now", "2026-12-09T12:00:00Z"], capture_output=True, text=True)
         self.assertEqual(missing.returncode, 1)

@@ -23,6 +23,12 @@ project lower still. That is the honest shape of the problem.
 4. **Log** the action with a link, so tomorrow's score can be compared with it.
 5. **Change approach** when `funnel.py --history` reports STALLED: the
    bottleneck has not moved for 7 days, so doing more of the same is the wrong move.
+   The playbook move is paused (`playbook_action`) and today's action becomes
+   a stretch goal: 10x the visitor count, or 10x the stuck conversion rate (at
+   most 100%). A modest goal gets met by the first small tweak; a 10x goal
+   forces a different approach. The stretch never changes the score, which
+   still uses the real targets. Log the best result actually measured against
+   it, and what was never verified.
 6. **Answer every person who writes in** the same business day. A lead that
    waits three days is worth more than any post.
 
@@ -46,7 +52,7 @@ you have both.
 | 3 | Every stage measured | `funnel.py` reports no unknown stage | 2 per known stage after the first |
 | 4 | Scored daily | `funnel.jsonl` has a score from each of the last 7 days | 1 per day |
 | 5 | One action a day on the bottleneck | An action log entry with a link for each of the last 7 days, on the stage `funnel.py` named | 1 per day; 0 for an action on another stage |
-| 6 | Stalls change the approach | 7+ days of history, and every STALLED flag was followed by a different playbook move | 5 with history but no stall test yet |
+| 6 | Stalls change the approach | 7+ days of history, and every STALLED day has an action-log entry that is not that day's paused `playbook_action`, logged against the stretch goal with its best measured result | 5 with history but no stall test yet |
 | 7 | Every inbound person answered fast | Oldest unanswered real person under 1 business day, measured each run (IMAP or mailbox reader) | 5 when replies go out but time is not measured |
 | 8 | Zero babysitting | No scheduled run in 7 days stopped on a permission prompt or a manual step for the owner | 5 when it runs in the cloud but a step depends on the owner's computer |
 | 9 | First outside customer | At least one verified paid charge in 30 days from someone who is not the owner or a test | 0 otherwise |
