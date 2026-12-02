@@ -136,7 +136,11 @@ subagents, stop and say so.
 
 Once a month, or after a large refactor, run `egm-drift-report` on
 `docs/designs/`, at most 10 designs per run, most recently changed first, and
-fix the doc or the code where they disagree.
+fix the doc or the code where they disagree. A Claude scheduled task, "EGM
+drift check", does this for all three repos on the 3rd of each month at
+2:44 PM Eastern, also covering the folder guide READMEs. It writes
+`egm-drift/<YYYY-MM>.md` in the project files, opens docs-only draft PRs, and
+comments on each "EGM scoreboard" issue. It uses no GitHub Actions minutes.
 
 Pins to check each month:
 
