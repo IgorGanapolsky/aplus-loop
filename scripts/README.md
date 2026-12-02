@@ -2,9 +2,11 @@
 
 ## Overview
 
-The A+ Loop command-line tools. Each file is a standalone Python 3.8+ script
-that uses only the standard library, so it can be copied into another repo or
-run without installing anything. They split into three groups: checking a
+The A+ Loop command-line tools. Each is a Python 3.8+ script that uses only
+the standard library, so it runs from a checkout without installing anything.
+Most can be copied alone; the exceptions are `scorecard.py`, which imports
+`followup.py` from this folder, and `install.py`, which copies the bundle
+files from this repository's checkout. They split into three groups: checking a
 tracker and its evidence, collecting real numbers, and the Elephant-Goldfish
 design gate that other repos fetch from here.
 
