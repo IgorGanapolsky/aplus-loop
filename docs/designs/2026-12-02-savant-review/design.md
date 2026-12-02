@@ -249,6 +249,13 @@ These rules are fixed. No command-line option can loosen them.
     chunks carry `delta.content`, `delta.reasoning`, `finish_reason`, and
     `usage` on the last chunk before `data: [DONE]`. A stream that ends
     before `[DONE]` is a failure (`stream_cut`) and is not retried.
+    The second pair of runs streamed at effort `high` for 19 minutes 50
+    seconds (about 900KB of reasoning events, no answer yet) and both were
+    closed by the server at the same moment, which points to a 20-minute
+    cap per request. Per the verification rule below, the workflow now
+    passes `--effort low`. The script also keeps a stream that closes
+    early and reports it as `stream_cut`, and records any unexpected
+    exception as a failed run instead of crashing.
 *   **Model**: the pinned model `subq-savant-1.4`. SubQ gives each exact
     model ID its own rate limits; an alias such as `subq-savant-latest`
     counts against the organization's shared pool instead

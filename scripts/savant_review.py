@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 import fnmatch
 import hashlib
 import html
+import http.client
 import json
 import math
 import os
@@ -351,7 +352,15 @@ def http_post(url: str, body: bytes, headers: dict, timeout: float):
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read()
+            status, parts = resp.status, []
+            try:
+                for line in resp:
+                    parts.append(line)
+            except (http.client.HTTPException, ConnectionError) as error:
+                # The server closed a stream mid-way. Keep what arrived;
+                # assemble_stream reports it as stream_cut.
+                print(f"::warning::stream closed early: {type(error).__name__}", file=sys.stderr)
+            return status, b"".join(parts)
     except urllib.error.HTTPError as error:
         return error.code, error.read()
     except urllib.error.URLError as error:
@@ -412,7 +421,8 @@ def assemble_stream(raw: bytes) -> dict:
             if choice.get("finish_reason"):
                 finish = choice["finish_reason"]
     if not done:
-        raise ApiError(200, "stream_cut", "stream ended before [DONE]")
+        raise ApiError(200, "stream_cut", f"stream ended before [DONE] after {len(raw)} bytes"
+                       f" ({sum(len(c) for c in content)} answer characters)")
     message = {"content": "".join(content) if content else None}
     if refusal:
         message["refusal"] = "".join(refusal)
@@ -834,6 +844,9 @@ def main(argv=None, post=http_post, now=None, api_factory=Api, environ=None) -> 
                 metrics.update(score_recall(plants, findings))
         except (ApiError, OutputError) as error:
             metrics["status"], metrics["reason"] = "failed", error.reason
+            print(f"::warning::Savant request failed: {error.reason}: {getattr(error, 'message', '')}"[:400])
+        except Exception as error:  # never crash the job: record it like any other failure
+            metrics["status"], metrics["reason"] = "failed", f"error {type(error).__name__}"
         if isinstance(response, dict) and response.get("usage"):
             usage = response["usage"]
             metrics.update(prompt_tokens=_int(usage.get("prompt_tokens")),

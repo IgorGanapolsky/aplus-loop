@@ -244,6 +244,33 @@ class Stream(unittest.TestCase):
             sr.parse_findings(sr.assemble_stream(self.sse({"choices": [{"delta": {"refusal": "no"}, "finish_reason": "stop"}]})))
         self.assertEqual(e.exception.reason, "refusal")
 
+    def test_http_post_keeps_partial_stream(self):
+        import http.client
+        import urllib.request as ur
+
+        class Resp:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def __iter__(self):
+                yield b'data: {"choices": [{"delta": {"content": "x"}}]}\n'
+                raise http.client.IncompleteRead(b"")
+        orig = ur.urlopen
+        ur.urlopen = lambda *a, **k: Resp()
+        try:
+            status, raw = sr.http_post("https://example.invalid/v1", b"", {}, 1)
+        finally:
+            ur.urlopen = orig
+        self.assertEqual(status, 200)
+        with self.assertRaises(sr.ApiError) as e:
+            sr.assemble_stream(raw)
+        self.assertEqual(e.exception.code, "stream_cut")
+
     def test_request_asks_for_stream(self):
         seen = []
 
@@ -398,6 +425,14 @@ class Cli(unittest.TestCase):
         m = self.read()
         self.assertEqual(m["status"], "dry-run")
         self.assertIn(["x.csv", "not-source"], m["files_dropped"])
+
+    def test_unexpected_error_still_writes_metrics(self):
+        def post(url, body, headers, timeout):
+            raise RuntimeError("boom")
+        rc = sr.main(["run", "--root", str(self.root), "--out", str(self.out)], post=post, now=NOW,
+                     environ={"SUBQ_API_KEY": "k"})
+        self.assertEqual(rc, 0)
+        self.assertEqual((self.read()["status"], self.read()["reason"]), ("failed", "error RuntimeError"))
 
     def test_end_to_end_with_issue_error(self):
         def post(url, body, headers, timeout):

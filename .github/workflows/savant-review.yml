@@ -30,7 +30,7 @@ jobs:
         env:
           SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/savant_review.py run --root . --issue-title "Savant review"
+        run: python scripts/savant_review.py run --root . --effort low --issue-title "Savant review"
       - name: Job summary
         if: always()
         run: test -f savant-out/savant-report.md && cat savant-out/savant-report.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -52,7 +52,7 @@ jobs:
         env:
           SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/savant_review.py eval --root . --plants 5 --issue-title "Savant eval"
+        run: python scripts/savant_review.py eval --root . --effort low --plants 5 --issue-title "Savant eval"
       - name: Job summary
         if: always()
         run: test -f savant-out/savant-report.md && cat savant-out/savant-report.md >> "$GITHUB_STEP_SUMMARY" || true
