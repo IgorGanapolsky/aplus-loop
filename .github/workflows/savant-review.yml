@@ -16,7 +16,7 @@ permissions:
   issues: write
 jobs:
   review:
-    if: github.event.schedule == '17 13 * * 1' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'review')
+    if: github.event.schedule == '17 13 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'review')
     concurrency: { group: "savant-${{ github.repository }}-review", cancel-in-progress: false }
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -38,7 +38,7 @@ jobs:
         if: always()
         with: { name: savant-review, path: savant-out/, retention-days: 14, if-no-files-found: ignore }
   eval:
-    if: github.event.schedule == '47 13 1 * *' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'eval')
+    if: github.event.schedule == '47 13 1 * *' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'eval')
     concurrency: { group: "savant-${{ github.repository }}-eval", cancel-in-progress: false }
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -59,3 +59,43 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: savant-eval, path: savant-out/, retention-days: 14, if-no-files-found: ignore }
+  probe:                     # temporary: checks streaming shape, removed before merge
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Streaming probe
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          def go(extra):
+              body = {"model": "subq-savant-1.4", "messages": [{"role": "user", "content": "Reply with the JSON {\"ok\": true}."}],
+                      "reasoning_effort": "low", "max_tokens": 400, "stream": True}
+              body.update(extra)
+              req = urllib.request.Request("https://api.subq.ai/v1/chat/completions", data=json.dumps(body).encode(),
+                                           headers={"Authorization": "Bearer " + os.environ["SUBQ_API_KEY"], "Content-Type": "application/json"})
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(req, timeout=120) as r:
+                      n = 0
+                      for line in r:
+                          line = line.decode().strip()
+                          if not line.startswith("data:"):
+                              if line: print("non-data line:", line[:80])
+                              continue
+                          data = line[5:].strip()
+                          n += 1
+                          if data == "[DONE]":
+                              print("DONE after", n, "events", round(time.time() - t, 1), "s"); continue
+                          c = json.loads(data)
+                          ch = (c.get("choices") or [{}])
+                          d = ch[0].get("delta", {}) if ch else {}
+                          if n <= 2 or c.get("usage") or (ch and ch[0].get("finish_reason")):
+                              print("event", n, "keys", sorted(c), "delta", sorted(d), "finish", ch[0].get("finish_reason") if ch else None, "usage", c.get("usage"))
+              except urllib.error.HTTPError as e:
+                  print("HTTP", e.code, e.read()[:300])
+          print("== plain stream"); go({})
+          print("== with stream_options"); go({"stream_options": {"include_usage": True}})
+          PY
