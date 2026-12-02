@@ -62,6 +62,14 @@ class ClaimGateTests(unittest.TestCase):
         verdict = self.decide("Fixed and verified, see {}".format(path))
         self.assertIn("exit 3", verdict["reason"])
 
+    def test_red_control_receipt_never_supports_a_claim(self):
+        for met, code in ((False, 0), (True, 1)):
+            path = self.receipt("red-{}.json".format(code), command_returncode=code,
+                                expectation="command fails (red control)", expectation_met=met)
+            verdict = self.decide("Fixed and verified, see {}".format(path))
+            self.assertEqual(verdict["decision"], "block")
+            self.assertIn("red control", verdict["reason"])
+
     def test_old_receipt_is_refused(self):
         old = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat()
         path = self.receipt("old.json", finished_at=old)

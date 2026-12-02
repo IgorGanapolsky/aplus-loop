@@ -88,7 +88,8 @@ with the passing receipt: if they match, nothing was broken. Restore the
 artifact afterward; the helper never edits or restores files for you.
 
 A red control checks the checker. It is not a grade, and it never makes a
-claim VERIFIED on its own. Record its receipt on the `Red control` line of the selected
+claim VERIFIED on its own: `claim_gate.py` refuses any receipt that carries
+an `expectation`, whatever its exit code. Record its receipt on the `Red control` line of the selected
 improvement.
 
 ## Scope and local data

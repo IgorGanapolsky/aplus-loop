@@ -93,6 +93,10 @@ def judge_receipt(path, max_age_hours):
         return "{} is not a receipt".format(path)
     if receipt.get("state") != "completed":
         return "{} did not complete (state {})".format(path, receipt.get("state"))
+    if "expectation" in receipt:
+        # A red control runs the check on a deliberately broken artifact. It
+        # shows whether the check can fail, never that the real check passed.
+        return "{} is a red control (a check run on a deliberate break), not a passing check".format(path)
     if receipt.get("command_returncode") != 0:
         return "{} shows the check failed (exit {})".format(path, receipt.get("command_returncode"))
     return too_old(str(path), receipt.get("finished_at"), max_age_hours)
