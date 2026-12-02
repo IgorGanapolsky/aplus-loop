@@ -256,6 +256,18 @@ These rules are fixed. No command-line option can loosen them.
     passes `--effort low`. The script also keeps a stream that closes
     early and reports it as `stream_cut`, and records any unexpected
     exception as a failed run instead of crashing.
+*   **Measured latency (2026-12-02, blocks the rollout)**: probes from
+    GitHub Actions at effort `low`, streaming. The stream sends a
+    `reasoning: null` chunk about every 0.4 seconds and a keepalive comment;
+    the reasoning itself is never streamed (it arrives encrypted with the
+    last chunk). A 109-token prompt answered in 0.4 to 2.5 seconds. A
+    5,829-token slice (4 files) took 291 seconds, with 1,842 completion
+    tokens, for about $0.0015. A 58K-token slice (19 files) sent no answer
+    in 30 minutes, with or without `response_format`. The full repo (about
+    214K tokens) was cut by the server after 8.5 to 20 minutes on four
+    tries. At this speed one request per week cannot cover a repo inside a
+    35-minute job, so the schedule stays off until a probe shows a 60K
+    slice finishing in under 10 minutes.
 *   **Model**: the pinned model `subq-savant-1.4`. SubQ gives each exact
     model ID its own rate limits; an alias such as `subq-savant-latest`
     counts against the organization's shared pool instead
