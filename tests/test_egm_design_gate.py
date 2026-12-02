@@ -159,6 +159,20 @@ class GateTest(unittest.TestCase):
         self.assertIn("Alternatives Considered", msg)
         self.assertIn("Implementation Plan", msg)
 
+    def test_heading_split_across_lines_does_not_count(self):
+        names = {"design.md", "consolidated_review_report.md", *STAGES}
+        split = "#\nAlternatives Considered\n\n#\nImplementation Plan\n"
+        msg = gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, split)
+        self.assertIn("Alternatives Considered", msg or "")
+
+    def test_remote_design_fetch_failure_is_not_verified(self):
+        rel = "docs/designs/2026-12-03-feature"
+        listing = [{"name": n, "type": "file"} for n in ("design.md", "consolidated_review_report.md", *STAGES)]
+        import base64
+        report = {"content": base64.b64encode(b"EGM verdict: GO (open blockers: 0)\n").decode()}
+        api = FakeApi([], {}, {"/contents/" + rel: listing, "/contents/" + rel + "/consolidated_review_report.md": report})
+        self.assertFalse(gate.remote_design_ok(api, rel, "abc"))
+
     def test_design_status_rules(self):
         names = {"design.md", "consolidated_review_report.md", *STAGES}
         self.assertIsNone(gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, DOC))

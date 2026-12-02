@@ -86,8 +86,8 @@ def legacy_review_ok(text: str) -> bool:
 STAGE_REPORTS = ("comprehension_report.md", "critic_report.md", "implementation_readiness_report.md")
 # Sections the post says a design doc holds besides the problem and plan.
 REQUIRED_SECTIONS = (
-    ("Alternatives Considered", re.compile(r"^#{1,4}\s*Alternatives\b", re.I | re.M)),
-    ("Implementation Plan (the files to change)", re.compile(r"^#{1,4}\s*(Detailed\s+)?Implementation\s+Plan\b", re.I | re.M)),
+    ("Alternatives Considered", re.compile(r"^#{1,4}[ \t]*Alternatives\b", re.I | re.M)),
+    ("Implementation Plan (the files to change)", re.compile(r"^#{1,4}[ \t]*(Detailed[ \t]+)?Implementation[ \t]+Plan\b", re.I | re.M)),
 )
 
 
@@ -299,7 +299,10 @@ def remote_design_ok(api: Api, rel: str, ref: str) -> bool:
         blob = api.call(f"/contents/{urllib.parse.quote(rel)}/{name}{q}")
         return base64.b64decode((blob or {}).get("content", "") or "").decode(errors="replace")
 
-    return design_status(names, read("consolidated_review_report.md"), False, read("design.md")) is None
+    try:
+        return design_status(names, read("consolidated_review_report.md"), False, read("design.md")) is None
+    except urllib.error.URLError:  # a report or design.md could not be fetched: not verified
+        return False
 
 
 def cmd_scoreboard(args: argparse.Namespace, api: "Api | None" = None) -> int:
