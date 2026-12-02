@@ -164,6 +164,9 @@ class GateTest(unittest.TestCase):
         split = "#\nAlternatives Considered\n\n#\nImplementation Plan\n"
         msg = gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, split)
         self.assertIn("Alternatives Considered", msg or "")
+        nospace = "#Alternatives Considered\n\n#Implementation Plan\n"
+        msg = gate.design_status(names, "EGM verdict: GO (open blockers: 0)", False, nospace)
+        self.assertIn("Implementation Plan", msg or "")
 
     def test_remote_design_fetch_failure_is_not_verified(self):
         rel = "docs/designs/2026-12-03-feature"

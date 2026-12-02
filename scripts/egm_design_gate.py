@@ -86,8 +86,8 @@ def legacy_review_ok(text: str) -> bool:
 STAGE_REPORTS = ("comprehension_report.md", "critic_report.md", "implementation_readiness_report.md")
 # Sections the post says a design doc holds besides the problem and plan.
 REQUIRED_SECTIONS = (
-    ("Alternatives Considered", re.compile(r"^#{1,4}[ \t]*Alternatives\b", re.I | re.M)),
-    ("Implementation Plan (the files to change)", re.compile(r"^#{1,4}[ \t]*(Detailed[ \t]+)?Implementation[ \t]+Plan\b", re.I | re.M)),
+    ("Alternatives Considered", re.compile(r"^#{1,4}[ \t]+Alternatives\b", re.I | re.M)),
+    ("Implementation Plan (the files to change)", re.compile(r"^#{1,4}[ \t]+(Detailed[ \t]+)?Implementation[ \t]+Plan\b", re.I | re.M)),
 )
 
 
