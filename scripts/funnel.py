@@ -10,9 +10,17 @@ against a target you set in a small JSON spec:
 The first stage is scored as a count against its target; every later stage is
 scored as its conversion from the stage before, against a target rate. The
 weakest stage is the bottleneck, and the spec's playbook names the action for
-it. The action rotates by day so a stalled stage gets a different move, and a
-bottleneck that has not moved for --stall-days is flagged so the operator
-changes approach instead of repeating it.
+it. The action rotates by day, and a bottleneck that has not moved for
+--stall-days is flagged as STALLED.
+
+Stretch goal on a stall: a modest goal is met by the first easy tweak, and
+more of the same playbook is what stalled the stage. So when STALLED, the
+playbook move is paused (kept as `playbook_action`) and `action` becomes a
+rethink against a 10x stretch: 10x the count for the first stage, 10x the
+conversion rate (at most 100%) for later stages. The stretch is a search goal,
+never a grade: scores, targets, the revenue cap and exit codes do not change,
+and the operator logs the best result actually measured against it and what
+was never verified.
 
 Honesty rules built in:
 - A missing or stale number is "unknown", never zero. An unknown stage is the
@@ -36,6 +44,7 @@ from pathlib import Path
 import sys
 
 REVENUE_CAP = 39
+STRETCH_FACTOR = 10
 
 
 class FunnelError(Exception):
@@ -200,6 +209,37 @@ def stalled(history_path, result, days):
     return all(e.get("bottleneck") == result["bottleneck"] and value_of(e) == target for e in recent)
 
 
+def percent(rate):
+    """Two significant digits, so a tiny rate never prints as 0%."""
+    value = rate * 100
+    return "{:.0f}%".format(value) if value >= 10 else "{:.2g}%".format(value)
+
+
+def stretch_action(result, factor=STRETCH_FACTOR):
+    """The rethink action for a STALLED bottleneck: aim at `factor` times today's number, not at the next tweak."""
+    index = next(i for i, row in enumerate(result["stages"]) if row["id"] == result["bottleneck"])
+    row = result["stages"][index]
+    if index == 0:
+        goal = "{} for {} (from {})".format(row["value"] * factor if row["value"] else "at least 1",
+                                            row["label"], row["value"])
+    else:
+        before = result["stages"][index - 1]["value"]
+        rate = row["rate"] or 0.0
+        if rate >= 1.0:
+            # Already at or above the stage before it: a rate cannot stretch, so stretch the count.
+            goal = "{} for {} (from {})".format(row["value"] * factor, row["label"], row["value"])
+        elif rate:
+            stretch = min(rate * factor, 1.0)
+            goal = "a {} conversion for {} (from {}; about {} of today's {})".format(
+                percent(stretch), row["label"], percent(rate), int(round(stretch * before)), before)
+        else:
+            goal = "a first conversion for {} (from 0 of {})".format(row["label"], before)
+    return ("Stretch goal: {}. The playbook has not moved this stage in {} days, so do not repeat it. "
+            "Pick one change of approach that could plausibly get there, not more of the same. "
+            "Log the best result actually measured against the stretch, and what was never verified. "
+            "The score still uses the real target.").format(goal, result["stall_days"])
+
+
 def render(result):
     lines = ["{} funnel, scored {}".format(result["funnel"], result["scored_at"]), ""]
     lines.append("| Stage | Value | Conversion | Score | Evidence |")
@@ -223,6 +263,7 @@ def render(result):
     if result.get("stalled"):
         lines.append("STALLED: the bottleneck has not moved in {} days. Change the approach, not the volume.".format(
             result["stall_days"]))
+        lines.append("Playbook move (paused): " + result["playbook_action"])
     lines.append("Today's action: " + result["action"])
     return "\n".join(lines)
 
@@ -248,6 +289,10 @@ def main(argv=None):
         return 1
     result["stall_days"] = args.stall_days
     result["stalled"] = stalled(args.history, result, args.stall_days)
+    # Swap in the stretch before the history append, so the log records what the operator was told to do.
+    result["playbook_action"] = result["action"]
+    if result["stalled"]:
+        result["action"] = stretch_action(result)
     if args.history:
         args.history.parent.mkdir(parents=True, exist_ok=True)
         with args.history.open("a", encoding="utf-8") as stream:

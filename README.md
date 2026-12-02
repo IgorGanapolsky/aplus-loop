@@ -152,8 +152,10 @@ checkout experiment. [Scoring, columns and limits](docs/REVENUE_LOOP.md).
 paid against your targets, names the bottleneck, and prints that stage's
 playbook action for the day. Missing or stale numbers are `unknown`, never
 zero, and zero paid customers caps the score at 39. `--history` flags a
-bottleneck that has not moved in 7 days. [What 100/100 means for a money
-loop, as ten evidence checks](docs/MONEY_LOOP.md).
+bottleneck that has not moved in 7 days; on a stall it pauses the playbook
+and sets a 10x stretch goal for that stage, without changing the score.
+[What 100/100 means for a money loop, as ten evidence
+checks](docs/MONEY_LOOP.md).
 
 ### Hold back "done" until there is a receipt
 

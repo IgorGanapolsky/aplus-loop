@@ -14,6 +14,12 @@ of truth. Check for another execution owner before changing shared state.
    Preserve unknowns. Do not invent scores, receipts, usage, or revenue.
 2. Consider only active, relevant, actionable rows. Select one gap with a
    plausible connection to the outcome and explain that connection briefly.
+   If funnel.py reports STALLED, or the outcome's measured value is unchanged
+   across the last 3 logged cycles, first write a stretch goal: 10x the
+   measured value (a conversion rate at most 100%), never 10x a score. Pick a
+   gap that changes the approach, not one more of the same. The stretch shapes
+   the choice only: the step 3 limits still apply, and the acceptance check
+   and score still use the real target.
 3. Define one small change and one observable acceptance check before acting.
    Stay within my existing action authority and budget. Stop at the stated
    time/iteration limit; if none exists, do at most one change and one check,
@@ -32,7 +38,9 @@ of truth. Check for another execution owner before changing shared state.
    warnings and the reported verdict separately; record completeness is not
    proof that a source or business claim is true.
 
-Report: selected gap; change; evidence; observed result; unresolved dependency
-or next decision. Stop after this cycle. Do not claim continuous monitoring.
+Report: selected gap; change; evidence; the best result actually measured
+against the target (and the stretch, if one was set); what was never verified;
+unresolved dependency or next decision. Stop after this cycle. Do not claim
+continuous monitoring.
 ```
 
