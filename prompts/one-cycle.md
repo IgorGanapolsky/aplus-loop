@@ -22,6 +22,11 @@ of truth. Check for another execution owner before changing shared state.
    --expect-failure` (installed: `tools/aplus-loop/capture_check.py`), and
    restoring it. Record both receipts on the Red control line. Never break
    deployed, shared, or live state.
+   If the change is a rule, filter, gate, or classifier, also name at least
+   two near misses it must leave alone (inputs that look like the target but
+   are normal work) and include them in the check. Record them on the Trap
+   control line. A rule tested only on what it should catch can drift into
+   blocking everyday work unnoticed.
    Stay within my existing action authority and budget. Stop at the stated
    time/iteration limit; if none exists, do at most one change and one check,
    with a 25-minute work limit. Do not start a background continuation loop.

@@ -95,6 +95,28 @@ claim VERIFIED on its own: `claim_gate.py` refuses any receipt that carries
 an `expectation`, whatever its exit code. Record its receipt on the `Red control` line of the selected
 improvement.
 
+## Prove the change does not over-fire (trap control)
+
+A red control shows a check catches what it should. When the change is a
+rule, filter, gate, or classifier, the opposite failure matters as much: it
+fires on inputs it should leave alone. Before trusting the change, list at
+least two near misses (inputs that look like the target but are normal work)
+and make the acceptance check assert they are unchanged. Record them on the
+`Trap control` line of the selected improvement.
+
+The idea comes from Gao and Bi, "What Is a Theory Worth to an LLM Solver?"
+(arXiv 2611.34751, 2026). They hold out about 20% of test problems as traps
+where a stated rule does not apply, and they measure how often a solver
+misapplies it even when the rule itself is correct. The same paper renames symbols and stories to check
+that a gain survives a change of surface form. For a rule that blocks a
+target, the matching check is to spell the target several ways (a full path,
+a shortcut, a pattern, a relative name) and confirm each gets the same
+verdict.
+
+A trap control is part of the acceptance check, not a separate grade. A
+passing trap set says the listed near misses are unaffected, nothing about
+ones nobody listed.
+
 ## Scope and local data
 
 This helper **executes your command with your normal permissions**. The
