@@ -240,6 +240,15 @@ These rules are fixed. No command-line option can loosen them.
 
 *   **Endpoint**: one `POST /v1/chat/completions`, with the key as a bearer
     token.
+*   **Streaming** (changed 2026-12-02 after the first runs): the request
+    sets `stream: true` and the script joins the server-sent events back
+    into one response. Both first runs (review and eval, about 214K input
+    tokens, effort `high`) sent a non-streaming request and got a bare
+    `502` with no SubQ error body after about nine minutes, which points to
+    an idle-connection cutoff in front of the model. A probe showed streamed
+    chunks carry `delta.content`, `delta.reasoning`, `finish_reason`, and
+    `usage` on the last chunk before `data: [DONE]`. A stream that ends
+    before `[DONE]` is a failure (`stream_cut`) and is not retried.
 *   **Model**: the pinned model `subq-savant-1.4`. SubQ gives each exact
     model ID its own rate limits; an alias such as `subq-savant-latest`
     counts against the organization's shared pool instead

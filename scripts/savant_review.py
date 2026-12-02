@@ -373,6 +373,52 @@ def _error_code(raw: bytes) -> tuple:
         return "http", raw[:200].decode("utf-8", "replace") if raw else ""
 
 
+def assemble_stream(raw: bytes) -> dict:
+    """Turn a server-sent-event body into the non-streaming response shape.
+
+    Streaming keeps bytes flowing during long reasoning; a non-streaming
+    request that reasoned for about nine minutes came back as a bare 502.
+    A plain JSON body (no events) is accepted as is.
+    """
+    text = raw.decode("utf-8", "replace")
+    if text.lstrip().startswith("{"):
+        try:
+            return json.loads(text)
+        except ValueError:
+            raise OutputError("invalid-json")
+    content, refusal, finish, usage, done = [], [], None, None, False
+    for line in text.splitlines():
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            done = True
+            break
+        try:
+            chunk = json.loads(data)
+        except ValueError:
+            raise OutputError("invalid-json")
+        if chunk.get("error"):
+            err = chunk["error"] if isinstance(chunk["error"], dict) else {"message": str(chunk["error"])}
+            raise ApiError(200, str(err.get("code") or "stream_error"), str(err.get("message") or ""))
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            if delta.get("content"):
+                content.append(delta["content"])
+            if delta.get("refusal"):
+                refusal.append(delta["refusal"])
+            if choice.get("finish_reason"):
+                finish = choice["finish_reason"]
+    if not done:
+        raise ApiError(200, "stream_cut", "stream ended before [DONE]")
+    message = {"content": "".join(content) if content else None}
+    if refusal:
+        message["refusal"] = "".join(refusal)
+    return {"choices": [{"finish_reason": finish, "message": message}], "usage": usage or {}}
+
+
 def call_api(messages, key, effort, max_tokens, deadline_s, post=http_post, clock=time.monotonic,
              sleep=time.sleep, wall=time.time):
     body = json.dumps({
@@ -380,6 +426,7 @@ def call_api(messages, key, effort, max_tokens, deadline_s, post=http_post, cloc
         "messages": messages,
         "reasoning_effort": effort,
         "max_tokens": max_tokens,
+        "stream": True,
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "savant_findings", "strict": True, "schema": FINDINGS_SCHEMA}},
     }).encode()
@@ -397,10 +444,7 @@ def call_api(messages, key, effort, max_tokens, deadline_s, post=http_post, cloc
             status, raw, retry_error = None, b"", ApiError(0, "connection_refused", str(error))
         else:
             if 200 <= status < 300:
-                try:
-                    return json.loads(raw), clock() - start
-                except ValueError:
-                    raise OutputError("invalid-json")
+                return assemble_stream(raw), clock() - start
             code, message = _error_code(raw)
             retry_error = ApiError(status, code, message)
             if status not in RETRY_STATUSES:

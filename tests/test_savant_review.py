@@ -213,6 +213,47 @@ class Request(unittest.TestCase):
             ur.urlopen = orig
 
 
+class Stream(unittest.TestCase):
+    def sse(self, *chunks, done=True):
+        lines = [": keep-alive"] + ["data: " + json.dumps(c) for c in chunks] + (["data: [DONE]"] if done else [])
+        return "\n\n".join(lines).encode()
+
+    def test_assemble(self):
+        usage = {"prompt_tokens": 9, "completion_tokens": 4}
+        raw = self.sse({"choices": [{"delta": {"role": "assistant", "content": ""}}]},
+                       {"choices": [{"delta": {"reasoning": "think"}}]},
+                       {"choices": [{"delta": {"content": '{"findings": [], '}}]},
+                       {"choices": [{"delta": {"content": '"summary": "s"}'}, "finish_reason": "stop"}]},
+                       {"choices": [], "usage": usage})
+        resp = sr.assemble_stream(raw)
+        self.assertEqual(resp["usage"], usage)
+        self.assertEqual(sr.parse_findings(resp)["summary"], "s")
+        self.assertEqual(sr.assemble_stream(json.dumps(response([])).encode())["choices"][0]["finish_reason"], "stop")
+
+    def test_cut_error_and_empty(self):
+        with self.assertRaises(sr.ApiError) as e:
+            sr.assemble_stream(self.sse({"choices": [{"delta": {"content": "x"}}]}, done=False))
+        self.assertEqual(e.exception.code, "stream_cut")
+        with self.assertRaises(sr.ApiError) as e:
+            sr.assemble_stream(self.sse({"error": {"code": "model_backend_error", "message": "m"}}))
+        self.assertEqual(e.exception.code, "model_backend_error")
+        with self.assertRaises(sr.OutputError) as e:
+            sr.parse_findings(sr.assemble_stream(self.sse({"choices": [{"delta": {}, "finish_reason": "stop"}]})))
+        self.assertEqual(e.exception.reason, "empty")
+        with self.assertRaises(sr.OutputError) as e:
+            sr.parse_findings(sr.assemble_stream(self.sse({"choices": [{"delta": {"refusal": "no"}, "finish_reason": "stop"}]})))
+        self.assertEqual(e.exception.reason, "refusal")
+
+    def test_request_asks_for_stream(self):
+        seen = []
+
+        def post(url, body, headers, timeout):
+            seen.append(json.loads(body))
+            return 200, json.dumps(response([])).encode()
+        sr.call_api([], "k", "high", 100, 1500, post=post)
+        self.assertTrue(seen[0]["stream"])
+
+
 class Parsing(unittest.TestCase):
     def test_reasons(self):
         for resp, reason in ((response([], finish="length"), "length"),
