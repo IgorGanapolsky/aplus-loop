@@ -7,6 +7,12 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- Trap control: when the change is a rule, filter, gate, or classifier, the
+  acceptance check also lists near misses that must stay unchanged, and
+  checks the target spelled several ways. New optional `Trap control` tracker
+  line; the one-cycle and verify-claim prompts ask for it. From arXiv
+  2611.34751 (trap problems and renamed-surface checks).
+
 - `capture_check.py --expect-failure` records a red control: the acceptance
   check run on a deliberately broken artifact. The recorder exits 0 only when
   the check completed and failed, 1 when it passed anyway (it cannot see the
