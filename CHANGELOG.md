@@ -7,6 +7,15 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- `capture_check.py --expect-failure` records a red control: the acceptance
+  check run on a deliberately broken artifact. The recorder exits 0 only when
+  the check completed and failed, 1 when it passed anyway (it cannot see the
+  break); timeouts, launch or capture errors, interruptions and signal deaths
+  never count as the expected failure. The tracker template gains an optional
+  `Red control` line; the one-cycle and verify-claim prompts use it. The
+  weekly revenue prompt asks what ten paid orders would take, only to widen
+  the bottleneck search (never a forecast or score).
+
 - New `scorecard.py`: a weekly scorecard that opens with paid orders and
   replies, says "Nothing moved." when neither changed, and scores outcomes
   first (50 paid order, 25 replies and calls, 25 activity at most). It reads

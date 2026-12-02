@@ -15,6 +15,11 @@ of truth. Check for another execution owner before changing shared state.
 2. Consider only active, relevant, actionable rows. Select one gap with a
    plausible connection to the outcome and explain that connection briefly.
 3. Define one small change and one observable acceptance check before acting.
+   Optional, and only for a local, reversible file or code target: show the
+   check can fail by breaking that target in your working copy, running the
+   check with `scripts/capture_check.py --expect-failure` (installed:
+   `tools/aplus-loop/capture_check.py`), and restoring it. Record the receipt
+   on the Red control line. Never break deployed, shared, or live state.
    Stay within my existing action authority and budget. Stop at the stated
    time/iteration limit; if none exists, do at most one change and one check,
    with a 25-minute work limit. Do not start a background continuation loop.
@@ -23,7 +28,9 @@ of truth. Check for another execution owner before changing shared state.
    permitted work and name the exact unresolved dependency.
 5. Verify the exact changed artifact. Record the command or provider readback,
    result, version, date, and remaining uncertainty. A tool acknowledgement
-   proves only what it acknowledges.
+   proves only what it acknowledges. Report the result measured for the exact
+   changed artifact, every other measurement you took, and what you never
+   verified.
 6. Append the outcome. Separate prepared, executed, verified, and business
    outcomes. Keep score points separate from measured percent improvements.
 7. Complete the latest Selected improvement and Outcome log sections. Follow

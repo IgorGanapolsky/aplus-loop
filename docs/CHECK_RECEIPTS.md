@@ -57,6 +57,40 @@ that a receipt was saved or rerunning the command.
 An abrupt stop may leave a `prepared` or partial receipt. That does not prove
 the command never ran; inspect the project state before deciding to retry.
 
+## Prove the check can fail (red control)
+
+A check that has never been seen failing proves little: it may not look at
+the part you changed. Before trusting a passing acceptance check, break the
+thing it is meant to catch, on purpose, and run the same check with
+`--expect-failure`:
+
+```sh
+# Only on a local, reversible copy; never break deployed or shared state.
+# 1. Break the behavior the check covers (for example, revert the fix or
+#    change one line), then:
+python3 scripts/capture_check.py --expect-failure \
+  --output .aplus/evidence/red-control.json \
+  --artifact path/to/changed_file.py \
+  -- python3 -m unittest tests.test_changed_file
+# 2. Undo the break, then capture the real acceptance check as usual.
+```
+
+| Recorder exit with `--expect-failure` | Meaning |
+| --- | --- |
+| 0 | The command completed and failed, as expected. `expectation_met: true`. |
+| 1 | The command passed on the broken artifact: the check cannot see this break. `expectation_met: false`. Fix the check before trusting it. |
+| 2 | Invalid arguments or unreadable artifact: the command did not run and no receipt is written. |
+| 124, 125, 130, or 128 + signal | Timeout, launch or capture error, interruption, or death by a signal (for example an out-of-memory kill). None of these shows the check saw the break, so `expectation_met` stays `null`. A 125 receipt may be only `prepared`. |
+
+Read the output to confirm the check failed **for the broken part**, not for
+an unrelated reason such as a missing dependency. Compare the artifact hashes
+with the passing receipt: if they match, nothing was broken. Restore the
+artifact afterward; the helper never edits or restores files for you.
+
+A red control checks the checker. It is not a grade, and it never makes a
+claim VERIFIED on its own. Record its receipt on the `Red control` line of the selected
+improvement.
+
 ## Scope and local data
 
 This helper **executes your command with your normal permissions**. The

@@ -4,6 +4,11 @@
 Python 3.8+, standard library only. This executes the command after -- with
 your normal permissions. It never reads commands from a tracker, assigns a
 grade, retries a command, or sends a receipt anywhere.
+
+With --expect-failure it records a red control: the same acceptance check run
+against a deliberately broken artifact. The recorder then exits 0 only when
+the command completed with a failing exit code, and 1 when the check passed
+anyway, which means the check could not see the break.
 """
 
 import argparse
@@ -143,6 +148,17 @@ def run_command(command, timeout):
     return result, code if code >= 0 else 128 - code
 
 
+def red_control_exit(receipt, exit_code):
+    # Only a completed run that exited by itself says anything about the
+    # check. A timeout, launch or capture error, interruption, or signal death
+    # (for example an out-of-memory kill) keeps its own exit code and leaves
+    # the expectation unknown rather than counting as the expected failure.
+    if receipt["state"] != "completed" or receipt["command_returncode"] < 0:
+        return exit_code
+    receipt["expectation_met"] = receipt["command_returncode"] != 0
+    return 0 if receipt["expectation_met"] else 1
+
+
 def save(stream, receipt):
     stream.seek(0)
     json.dump(receipt, stream, ensure_ascii=False, indent=2)
@@ -163,6 +179,9 @@ def main(argv=None):
     parser.add_argument("--artifact", required=True, action="append", type=Path,
                         help="file to hash before and after; repeat for multiple files")
     parser.add_argument("--timeout", type=float, default=60, help="command/capture time limit, in seconds (default: 60; maximum: 3600)")
+    parser.add_argument("--expect-failure", action="store_true",
+                        help="red control: the command is expected to fail on a deliberately broken artifact; "
+                             "exit 0 if it completed and failed, 1 if it passed")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="explicit command and arguments after --")
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -176,6 +195,9 @@ def main(argv=None):
                "output_limit_bytes_per_stream": OUTPUT_LIMIT,
                "text_encoding": "utf-8; invalid bytes replaced", "artifacts": [],
                "scope": "Local command observation; no grade, evidence authentication, or business-outcome verdict."}
+    if args.expect_failure:
+        receipt["expectation"] = "command fails (red control)"
+        receipt["expectation_met"] = None
     try:
         for artifact in args.artifact:
             receipt["artifacts"].append({"path": str(artifact), "before": fingerprint(artifact)})
@@ -202,6 +224,8 @@ def main(argv=None):
                     if receipt["state"] == "completed":
                         receipt["state"] = "capture_error"
                         exit_code = 125
+            if args.expect_failure:
+                exit_code = red_control_exit(receipt, exit_code)
             receipt["recorder_exit_code"] = exit_code
             save(stream, receipt)
             verify_destination(stream, args.output)
@@ -210,6 +234,10 @@ def main(argv=None):
         return 125
     print("Saved {}: state={}, command exit={}, recorder exit={}".format(
         args.output, receipt["state"], receipt["command_returncode"], exit_code))
+    if args.expect_failure and receipt["expectation_met"] is not None:
+        print("Red control: " + ("the check failed as expected; confirm from the output that it failed for the broken part"
+                                 if receipt["expectation_met"] else
+                                 "the check PASSED on the broken artifact, so it cannot see this break"))
     return exit_code
 
 

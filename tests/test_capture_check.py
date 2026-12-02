@@ -150,7 +150,55 @@ class CaptureCheckTests(unittest.TestCase):
         result = self.run_check("import os,signal; os.kill(os.getpid(), signal.SIGTERM)")
         self.assertEqual(result.returncode, 128 + signal.SIGTERM)
         self.assertEqual(self.receipt()["command_returncode"], -signal.SIGTERM)
+    def test_red_control_passes_when_the_check_fails_on_the_break(self):
+        result = self.run_check("import sys; print('assertion failed'); sys.exit(3)", extra=("--expect-failure",))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = self.receipt()
+        self.assertEqual(receipt["command_returncode"], 3)
+        self.assertEqual(receipt["recorder_exit_code"], 0)
+        self.assertEqual(receipt["expectation"], "command fails (red control)")
+        self.assertIs(receipt["expectation_met"], True)
+        self.assertIn("failed as expected", result.stdout)
 
+    def test_red_control_fails_when_the_check_stays_green(self):
+        result = self.run_check("print('all good')", extra=("--expect-failure",))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        receipt = self.receipt()
+        self.assertEqual(receipt["command_returncode"], 0)
+        self.assertEqual(receipt["recorder_exit_code"], 1)
+        self.assertIs(receipt["expectation_met"], False)
+        self.assertIn("cannot see this break", result.stdout)
+
+    def test_red_control_timeout_is_not_counted_as_the_expected_failure(self):
+        result = self.run_check("import time; time.sleep(30)", timeout="1", extra=("--expect-failure",))
+        self.assertEqual(result.returncode, 124, result.stderr)
+        self.assertIsNone(self.receipt()["expectation_met"])
+
+    def test_red_control_launch_error_is_not_counted_as_the_expected_failure(self):
+        result = subprocess.run([sys.executable, str(CAPTURE), "--output", "receipt.json", "--expect-failure",
+                                 "--artifact", "checked.py", "--", str(self.root / "does-not-exist")],
+                                cwd=self.root, capture_output=True, text=True, timeout=5, check=False)
+        self.assertEqual(result.returncode, 125)
+        self.assertIsNone(self.receipt()["expectation_met"])
+
+    @unittest.skipUnless(os.name == "posix", "POSIX signal return code")
+    def test_red_control_signal_death_is_not_counted_as_the_expected_failure(self):
+        result = self.run_check("import os,signal; os.kill(os.getpid(), signal.SIGKILL)", extra=("--expect-failure",))
+        self.assertEqual(result.returncode, 128 + signal.SIGKILL)
+        self.assertIsNone(self.receipt()["expectation_met"])
+        self.assertNotIn("Red control:", result.stdout)
+
+    def test_red_control_removed_artifact_is_a_capture_error_not_a_pass(self):
+        result = self.run_check("import os,sys; os.remove('checked.py'); sys.exit(1)", extra=("--expect-failure",))
+        self.assertEqual(result.returncode, 125, result.stderr)
+        self.assertEqual(self.receipt()["state"], "capture_error")
+        self.assertIsNone(self.receipt()["expectation_met"])
+        self.assertNotIn("Red control:", result.stdout)
+
+    def test_plain_receipt_has_no_expectation_fields(self):
+        self.run_check("print('ok')")
+        self.assertNotIn("expectation", self.receipt())
+        self.assertNotIn("expectation_met", self.receipt())
 
 if __name__ == "__main__":
     unittest.main()

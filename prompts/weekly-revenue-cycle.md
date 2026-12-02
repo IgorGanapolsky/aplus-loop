@@ -23,11 +23,14 @@ goes into the approval queue for me.
    under 90 words, mention what they said, one offer, one question. No claims
    about customers, results or numbers we cannot link to. Then run
    `followup.py scan` again so each message is queued for approval.
-5. Pick one checkout experiment. Read the funnel from the scorecard (opened,
-   email typed, paid). Name the one step where most people stop, propose one
-   change to the page before it (copy, price, proof, or the call to action),
-   the number it should move and the date you will re-check. Propose it; do
-   not ship it unless I already approved site changes of that kind.
+5. Pick one checkout experiment. First ask what would have to be true for
+   ten paid orders this week; use that oversized goal only to widen the
+   search for the bottleneck, never as a forecast, score or claim. Then read
+   the funnel from the scorecard (opened, email typed, paid). Name the one
+   step where most people stop, propose one change to the page before it
+   (copy, price, proof, or the call to action), the number it should move and
+   the date you will re-check. Propose it; do not ship it unless I already
+   approved site changes of that kind.
 6. Report: the headline, the score, drafts waiting, prospects added (with
    source links), the experiment, and anything that blocked you. Label each
    claim VERIFIED (you checked it now), REPORTED (someone said it) or EXPECTED.
