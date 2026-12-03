@@ -465,6 +465,14 @@ class ScoreboardTest(unittest.TestCase):
         self.assertTrue(gate.remote_design_ok(api, "docs/designs/audit.md", "abc"))
         self.assertFalse(gate.remote_design_ok(api, "docs/designs/nope.md", "abc"))
 
+        import base64
+        nogo = base64.b64encode(b"EGM verdict: NO-GO (open blockers: 2)\n").decode()
+        go = base64.b64encode(b"EGM verdict: GO (open blockers: 0)\n").decode()
+        mixed = FakeApi([], {}, {"/contents/docs/designs/two.md": {"name": "two.md"},
+                                 "/contents/docs/designs/two.review.md": {"name": "two.review.md", "content": go},
+                                 "/contents/docs/designs/two-review.md": {"name": "two-review.md", "content": nogo}})
+        self.assertFalse(gate.remote_design_ok(mixed, "docs/designs/two.md", "abc"))  # matches check_local
+
         class Down(FakeApi):
             def call(self, path, method="GET", data=None):
                 raise gate.urllib.error.URLError("network down")
