@@ -708,3 +708,16 @@ Codex review of the dayglass rollout found that dayglass ships by pushing straig
 *   dayglass only: the caller workflow gains a `push` trigger on `main` with a `push-gate` job that runs `check-range` on `before..after` (it cannot block a push, but turns `main` red), the scoreboard uses `--mode commits`, and `.githooks/pre-push` runs `check-range` on the range being pushed, which does block. The hook fetches the script at the workflow's pinned commit and sha256 and caches it under `.git/`; if it cannot fetch, it warns and lets the push through, since that is an infrastructure failure, not a design one.
 *   Tests: `CheckRangeTest` (a 450-line push fails without a line and passes with a skip line) and `test_commit_mode_counts_direct_pushes`.
 *   Legacy reviews: retroactive Goldfish reviews of older single-file designs start with the same verdict lines. A legacy `<name>.review.md` whose first five non-empty lines contain `EGM verdict: NO-GO` no longer satisfies the gate (`legacy_review_ok`); older reviews with no verdict line still do. Test: `test_legacy_review_with_nogo_verdict_fails`.
+
+## Drift notes (2026-12-03, monthly EGM drift check)
+
+The code moved on after review. These notes record where; the reviewed text above is left as it was.
+
+*   **Pass rule.** A design folder now also needs the three stage reports in `scripts/egm_design_gate.py:STAGE_REPORTS` (`comprehension_report.md`, `critic_report.md`, `implementation_readiness_report.md`) and the `REQUIRED_SECTIONS` headings ("Alternatives Considered", "Implementation Plan") in `design.md`. `design_status` gained a `design_text: str = ""` argument. Tests: `test_missing_stage_report_fails`, `test_design_without_alternatives_or_plan_fails` (aplus-loop #47).
+*   **Scoreboard start.** `scoreboard --gate-start` (env `EGM_GATE_START`) lists PRs or commits merged before the gate started but does not score them. The aplus-loop workflow sets `EGM_GATE_START: "2026-12-01T19:29:44Z"`.
+*   **check-range.** It checks the design as committed at `--head` (copied to a temp folder by `head_designs`, symlinks skipped), not the working tree, and diffs with `--no-renames`. Tests: `test_untracked_design_does_not_pass_a_push`, `test_symlinked_review_does_not_count`.
+*   **Commit mode.** `--mode commits` also reads the bodies of PRs linked to each commit (`pr_bodies`), so a squashed PR's `Design:` line counts. Test: `test_commit_mode_reads_the_squashed_prs_body`.
+*   **Drift job.** The deferred scheduled drift job now exists as a Claude scheduled task, "EGM drift check" (3rd of each month, 2:44 PM Eastern), not a GitHub Actions job. See `.claude/skills/egm-run/SKILL.md` section 5.
+*   **dayglass-mac.** Since Dec 2, 2026 dayglass-mac is generated from the private `dayglass/site` folder and no longer carries the skill or the caller workflow. Its "EGM scoreboard" issue stays open for history.
+*   **Open code item (not fixed here).** `remote_design_ok` (scoreboard) accepts the first legacy review file it finds, while `check_local` (gate) requires every legacy review file beside the design to pass `legacy_review_ok`. A design with a GO `.review.md` and a NO-GO `-review.md` fails the gate but counts as reviewed on the scoreboard.
+

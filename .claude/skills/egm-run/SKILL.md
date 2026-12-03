@@ -147,7 +147,8 @@ Pins to check each month:
 - **Plugin pin**: the commit in this file and in `.claude/settings.json`
   (bump both together after reading upstream's release notes).
 - **Gate pin**: `EGM_GATE_COMMIT` and `EGM_GATE_SHA256` in
-  `.github/workflows/egm-design-gate.yml` of `dayglass` and `dayglass-mac`.
+  `.github/workflows/egm-design-gate.yml` of `dayglass`. (`dayglass-mac` is a
+  generated mirror of `dayglass/site` since Dec 2, 2026 and has no gate.)
   They must match the newest `aplus-loop` main commit that
   changed `scripts/egm_design_gate.py`. The weekly scoreboard prints the gate
   commit it ran.
