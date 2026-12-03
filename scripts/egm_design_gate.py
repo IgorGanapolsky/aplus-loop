@@ -281,15 +281,16 @@ def remote_design_ok(api: Api, rel: str, ref: str) -> bool:
         return False
     if isinstance(listing, dict):  # single legacy file
         stem = rel[:-3] if rel.lower().endswith(".md") else rel
+        import base64
+        texts = []
         for sfx in (".review.md", "-review.md"):
             try:
                 blob = api.call(f"/contents/{urllib.parse.quote(stem + sfx)}{q}")
             except urllib.error.URLError:
                 continue
-            import base64
-            text = base64.b64decode((blob or {}).get("content", "") or "").decode(errors="replace")
-            return legacy_review_ok(text)
-        return False
+            texts.append(base64.b64decode((blob or {}).get("content", "") or "").decode(errors="replace"))
+        # Same rule as check_local: every review file beside the design must pass, not just the first found.
+        return bool(texts) and all(legacy_review_ok(t) for t in texts)
     names = {i["name"] for i in listing if i.get("type") == "file"}
     import base64
 
