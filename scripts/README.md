@@ -29,7 +29,7 @@ design gate that other repos fetch from here.
 ## Invariants
 
 - Standard library only, Python 3.8+ (`egm_design_gate.py` writes `str | None` hints but keeps 3.8 working with `from __future__ import annotations`). The `test-min-python` job in `.github/workflows/ci.yml` runs the tests on 3.8.
-- Only `battery.py --run-checks` and `capture_check.py` run commands. `battery.py:run_command` runs each Check in its own process group without a shell and stops the group on timeout; `capture_check.py` runs only the command given after `--`, never one read from a tracker.
+- Only `battery.py --run-checks` and `capture_check.py` run commands that a user or tracker supplies. Other scripts run fixed helper commands only: `git` read commands in `freshness.py` and `egm_design_gate.py`, and `openssl` in `collect.py:appstore_jwt`. `battery.py:run_command` runs each Check in its own process group without a shell and stops the group on timeout; `capture_check.py` runs only the command given after `--`, never one read from a tracker.
 - `freshness.py` confirms a source's age, never its correctness (module docstring).
 - `collect.py` makes read-only requests, never follows redirects (`collect.py:NoRedirect`), and keeps a SHA-256 of each response in every record.
 - `claim_gate.py` runs, fetches and sends nothing, and blocks at most once per stop (`stop_hook_active`).
@@ -45,7 +45,8 @@ design gate that other repos fetch from here.
 - `capture_check.py` writes one receipt file; `battery.py` and `freshness.py` run `git` read commands.
 - `install.py` writes the bundle into the target project.
 - `egm_design_gate.py scoreboard --issue-title` creates or edits a GitHub issue through the REST API.
+- `egm_design_gate.py` appends to `$GITHUB_STEP_SUMMARY` when set (`_summary`, used by `check`, `check-range` and `scoreboard`). `check-range` runs `git` read commands and copies `docs/designs` as committed at `--head` into a temporary folder (`head_designs`).
 
 ## Verification
 
-- Run: `python3 -m pytest -q tests/`
+- Run: `python3 -m unittest discover -s tests` (what `.github/workflows/ci.yml` runs; `python3 -m pytest -q tests/` also works where pytest is installed)
