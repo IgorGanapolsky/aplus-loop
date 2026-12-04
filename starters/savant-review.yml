@@ -1,0 +1,57 @@
+# Weekly whole-repo review by SubQ Savant (subq-savant-1.4).
+# Copy this file to .github/workflows/savant-review.yml in your project.
+#
+# Before it works:
+# - Fill SAVANT_COMMIT with an aplus-loop commit and SAVANT_SHA256 with the
+#   sha256 of scripts/savant_review.py at that commit. Until you do, the
+#   verify step fails and the review step is skipped.
+# - Add the SUBQ_API_KEY Actions secret. Without it the run is skipped.
+# - Change the cron minute and hour so repos sharing a key do not collide.
+# - For a big repo, add --core 'src/*', --include or --max-input-tokens to
+#   the run command. Check what would be sent first with --dry-run.
+# The review never fails your CI and keeps one "Savant review" issue updated.
+# Details: https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/SAVANT_REVIEW.md
+name: Savant review
+on:
+  schedule:
+    - cron: "17 13 * * 1"   # review, Mondays
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [review]
+        default: review
+permissions:
+  contents: read
+  issues: write
+jobs:
+  review:
+    if: github.event.schedule == '17 13 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'review')
+    concurrency: { group: "savant-${{ github.repository }}-review", cancel-in-progress: false }
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Download pinned Savant script
+        env:
+          SAVANT_COMMIT: REPLACE_WITH_APLUS_LOOP_COMMIT
+          SAVANT_SHA256: REPLACE_WITH_SHA256
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/savant_review.py" \
+            "https://raw.githubusercontent.com/IgorGanapolsky/aplus-loop/$SAVANT_COMMIT/scripts/savant_review.py"
+          echo "$SAVANT_SHA256  $RUNNER_TEMP/savant_review.py" | sha256sum -c -
+      - name: Savant review
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          SUBQ_API_KEY: ${{ secrets.SUBQ_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python "$RUNNER_TEMP/savant_review.py" run --root . --effort low --issue-title "Savant review"
+      - name: Job summary
+        if: always()
+        run: test -f savant-out/savant-report.md && cat savant-out/savant-report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: savant-review, path: savant-out/, retention-days: 14, if-no-files-found: ignore }

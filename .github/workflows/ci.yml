@@ -18,6 +18,22 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Unit tests
         run: python -m unittest discover -s tests -v
+      - name: Savant send policy on the real tree
+        run: |
+          python scripts/savant_review.py run --root . --dry-run --out "$RUNNER_TEMP/savant"
+          python - "$RUNNER_TEMP/savant/savant-metrics.json" <<'EOF'
+          import json, sys, os
+          m = json.load(open(sys.argv[1]))
+          assert m["status"] == "dry-run", m["status"]
+          bad = [p for p in m["sent"] if os.path.basename(p).lower().startswith(".env")
+                 or p.endswith((".jsonl", ".csv")) or (p.endswith(".json") and not p.endswith("package.json"))]
+          assert not bad, bad
+          dropped = {p for p, _ in m["files_dropped"]}
+          for p in ["example/funnel/metrics.jsonl", "example/followups/leads.csv",
+                    "example/funnel/funnel.json", "example/verified-facts/facts.json"]:
+              assert p in dropped, p
+          print("sent", m["files_sent"], "dropped", len(dropped))
+          EOF
       - name: Demo validates strict
         run: python scripts/battery.py example/DEMO.md --strict
       - name: Starters validate strict
