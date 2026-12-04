@@ -1,26 +1,18 @@
 # A+ tracker: [project name]
 
-Date: YYYY-MM-DD
-Outcome: [one result and its unit]
-Measurement window: [start, end, sample]
-Rubric / comparison: [criteria and relevant baseline]
-Revenue stage, if applicable: [zero / first-dollar / recurring / target / unknown]
-Revenue evidence, if applicable: [dated private receipt; redact before sharing]
+Numbers reported by the agent are indicative, not verified results. Mark evidence as reported, observed, or reproduced, and do not present a self-reported number as a measured one.
 
-Start with one relevant active row. Fill the row below for your own outcome;
-add others only when they help a decision. Empty grades mean unassessed, not
-zero. Choose a category when relevant; revenue-stage checks require one.
-See [RUBRIC.md](RUBRIC.md).
+Date: YYYY-MM-DD Outcome: [one result and its unit] Measurement window: [start, end, sample] Rubric / comparison: [criteria and relevant baseline] Revenue stage, if applicable: [zero / first-dollar / recurring / target / unknown] Revenue evidence, if applicable: [dated private receipt; redact before sharing]
 
-In an installed project, edit the project-root `TRACKER.md` the installer
-created. One active row is enough to start.
+Start with one relevant active row. Fill the row below for your own outcome; add others only when they help a decision. Empty grades mean unassessed, not zero. Choose a category when relevant; revenue-stage checks require one. See [RUBRIC.md](https://github.com/IgorGanapolsky/aplus-loop/blob/main/RUBRIC.md).
+
+In an installed project, edit the project-root `TRACKER.md` the installer created. One active row is enough to start.
 
 | # | Item | Grade | Evidence (source + date + observation) | Next move | Category | Status |
-| --- | --- | --- | --- | --- | --- | --- |
+|---|---|---|---|---|---|---|
 | 1 | [one relevant item] | | | | | active |
 
-See [the completeness contract](docs/CYCLE_RECORD.md) for the fields checked
-by `--check-cycle`. A complete record is separate from a verified outcome.
+See [the completeness contract](https://github.com/IgorGanapolsky/aplus-loop/blob/main/docs/CYCLE_RECORD.md) for the fields checked by `--check-cycle`. A complete record is separate from a verified outcome.
 
 ## Selected improvement
 
@@ -44,7 +36,8 @@ by `--check-cycle`. A complete record is separate from a verified outcome.
 - What remains unknown:
 - Next decision:
 
-Append a new dated tracker table for the next full re-grade. Keep earlier
-snapshots. Sanitize private records and obtain the necessary permission before
-publishing; this template does not grant disclosure or outreach authority.
+Append a new dated tracker table for the next full re-grade. Keep earlier snapshots. Sanitize private records and obtain the necessary permission before publishing; this template does not grant disclosure or outreach authority.
 
+## Footer
+
+© 2026 GitHub, Inc.
