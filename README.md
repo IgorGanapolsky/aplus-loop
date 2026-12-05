@@ -288,6 +288,24 @@ python3 scripts/battery.py example/verified-facts/TRACKER.md --strict \
 # exits 1: the synthetic ledger disagrees with the provider by $233
 ```
 
+### Name the goal and track progress to it
+
+One optional `## Goal` section names the metric that stands for the outcome,
+its baseline, current value, and target. The checker reports progress toward
+the target, and `--strict` fails an incomplete goal record. When the metric is
+not recorded anywhere yet, the first cycle's change is the measurement itself.
+
+```sh
+python3 scripts/battery.py example/goal/TRACKER.md --strict --check-cycle
+```
+
+```text
+goal:         median hours to first reply: 5.5 of 4 (not met), 72.7% of the way from baseline 9.5
+```
+
+[Goal records and their limits](docs/GOALS.md) ·
+[named investigation methods for choosing the gap](docs/ANALYSIS.md)
+
 Use commercial caps only for applicable outcomes. For an open-source or
 internal workflow, choose an appropriate outcome and omit `--revenue-stage`.
 The [rubric](RUBRIC.md) explains the scoring conventions. One score point is
@@ -317,6 +335,8 @@ installer above, or use the standalone prompts with your existing tools:
   with a vendored pre-fix checker, a runnable check in both directions, and stated limits.
 - **Freshness gate:** [stale catalog example](example/freshness/TRACKER.md); the strict check fails until the as-of date is updated. Invented data.
 - **A cycle with no change:** [outreach stages](example/outreach-stages/TRACKER.md) ends with the outcome unchanged. Invented data.
+- **Goal tracking:** [reply-time goal](example/goal/TRACKER.md), a metric with baseline,
+  current value, and target, checked with `--strict`. Invented data.
 - **Fictional operating cycle:** [synthetic cycle](example/synthetic-cycle/CYCLE.md).
   Its observations are explicitly invented teaching data, not user outcomes.
 - **Non-code metric:** [reply-time cycle](example/reply-time/TRACKER.md), a complete

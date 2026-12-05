@@ -405,6 +405,69 @@ def is_placeholder(value):
             or bool(re.fullmatch(r"<[^>]+>|\[[^]]+\]", normalized)))
 
 
+GOAL_NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+
+
+def _goal_number(value):
+    """First numeric value in a goal field ('25 replies, CI count 2026-12-01' -> 25.0)."""
+    if value is None:
+        return None
+    match = GOAL_NUMBER.search(value)
+    if not match:
+        return None
+    return float(match.group(0).replace(",", ""))
+
+
+def parse_goal(text):
+    """Read the last '## Goal' section: a named metric with baseline, current and target.
+
+    Reports progress toward the target from the supplied record. The values are
+    read as written; nothing here checks them against a source of truth.
+    """
+    text = "\n".join(line for _, line in unfenced_lines(text))
+    section = _section(text, "Goal")
+    if section is None:
+        return None
+    metric = _field(section, "metric")
+    baseline = _field(section, "baseline")
+    current = _field(section, "current")
+    target = _field(section, "target")
+    window = _field(section, "window", "measurement window")
+    issues = []
+
+    def need(value, code, message):
+        if value is None or is_placeholder(value):
+            issues.append({"code": code, "message": message})
+
+    need(metric, "missing_goal_metric", "goal names no metric ('Metric:' line with a real value)")
+    need(current, "missing_goal_current", "goal records no current value ('Current:' line with a real value)")
+    need(target, "missing_goal_target", "goal records no target ('Target:' line with a real value)")
+    baseline_value = _goal_number(baseline)
+    current_value = _goal_number(current)
+    target_value = _goal_number(target)
+    status = "unknown"
+    progress = None
+    gap = None
+    if current_value is not None and target_value is not None:
+        lower_is_better = baseline_value is not None and target_value < baseline_value
+        if lower_is_better:
+            status = "met" if current_value <= target_value else "not met"
+            gap = round(current_value - target_value, 4)
+        else:
+            status = "met" if current_value >= target_value else "not met"
+            gap = round(target_value - current_value, 4)
+        if baseline_value is not None and baseline_value != target_value:
+            span = (baseline_value - target_value) if lower_is_better else (target_value - baseline_value)
+            moved = (baseline_value - current_value) if lower_is_better else (current_value - baseline_value)
+            progress = round(100.0 * moved / span, 1)
+        elif baseline_value is None and not lower_is_better and target_value > 0:
+            progress = round(100.0 * current_value / target_value, 1)
+    return {"metric": metric, "baseline": baseline, "current": current, "target": target,
+            "window": window, "baseline_value": baseline_value, "current_value": current_value,
+            "target_value": target_value, "progress_pct": progress, "gap": gap, "status": status,
+            "issues": issues}
+
+
 def parse_freshness(value):
     """Parse an optional 'source=...; as-of=YYYY-MM-DD; max-age-days=N' cell.
 
@@ -1100,6 +1163,9 @@ def main(argv=None):
             diff.update(warnings=report["warnings"], revenue_stage=report["revenue_stage"],
                         limitations=report["limitations"])
             report = diff
+        goal = parse_goal(text)
+        if goal is not None:
+            report["goal"] = goal
         gates = None
         if args.run_checks:
             if latest_rows is None:
@@ -1138,11 +1204,13 @@ def main(argv=None):
     incomplete = result is not None and not result["record_complete"]
     failed_gates = [gate for gate in (gates or []) if not gate["passed"]]
     contradicted = bool(revenue and revenue["contradicted"])
-    code = 1 if incomplete or contradicted or failed_gates or (args.strict and report["warnings"]) or verification_failures else 0
+    goal_issues = (report.get("goal") or {}).get("issues") or []
+    code = 1 if (incomplete or contradicted or failed_gates
+                 or (args.strict and (report["warnings"] or goal_issues)) or verification_failures) else 0
     status = ("gate_failed" if failed_gates else "incomplete" if incomplete
               else "verification_failed" if verification_failures
               else "contradicted" if contradicted
-              else ("warnings" if report["warnings"] else ("complete" if result else "ok")))
+              else ("warnings" if (report["warnings"] or goal_issues) else ("complete" if result else "ok")))
     report.update(source=str(args.tracker), status=status, exit_code=code)
     if revenue:
         report["revenue_from_log"] = revenue
@@ -1253,6 +1321,21 @@ def print_verification(report):
             else:
                 print("goal:         {}: {:.2f} of {:.2f} {} ({})".format(
                     goal["name"], goal["value"], goal["target"], goal["unit"] or "", goal["status"]))
+    goal = report.get("goal")
+    if goal:
+        if goal["status"] == "unknown":
+            print("goal:         {}: unknown (no measured current/target value)".format(
+                goal["metric"] or "(unnamed metric)"))
+        else:
+            line = "goal:         {}: {:g} of {:g} ({})".format(
+                goal["metric"] or "(unnamed metric)", goal["current_value"], goal["target_value"], goal["status"])
+            if goal["progress_pct"] is not None:
+                line += ", {:g}% of the way".format(goal["progress_pct"])
+                if goal["baseline_value"] is not None:
+                    line += " from baseline {:g}".format(goal["baseline_value"])
+            print(line)
+        for issue in goal["issues"]:
+            print("goal issue [{}]: {}".format(issue["code"], issue["message"]))
     for failure in report.get("verification_failures", []):
         where = " [row {}]".format(failure["row_id"]) if "row_id" in failure else ""
         print("FAIL [{}]{}: {}".format(failure["code"], where, failure["message"]))

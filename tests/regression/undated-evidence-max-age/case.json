@@ -1,0 +1,2 @@
+{"description": "undated evidence fails --max-age-hours (age unknown is not fresh)",
+ "args": ["--max-age-hours", "24", "--now", "2026-12-05T12:00:00Z"], "exit": 1, "expect": ["undated_evidence"]}

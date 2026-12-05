@@ -1,0 +1,2 @@
+{"description": "empty cycle sections fail --check-cycle (a filled label with no value is incomplete)",
+ "args": ["--check-cycle"], "exit": 1, "expect": ["missing_target", "missing_change"]}
