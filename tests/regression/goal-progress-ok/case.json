@@ -1,0 +1,2 @@
+{"description": "a complete goal reports progress and passes --strict",
+ "args": ["--strict"], "exit": 0, "expect": ["goal:", "not met", "50% of the way"]}

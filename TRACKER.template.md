@@ -7,6 +7,16 @@ Rubric / comparison: [criteria and relevant baseline]
 Revenue stage, if applicable: [zero / first-dollar / recurring / target / unknown]
 Revenue evidence, if applicable: [dated private receipt; redact before sharing]
 
+Optional goal record ([how it is checked](docs/GOALS.md)); delete it if unused.
+
+## Goal
+
+- Metric: [the number that stands for the outcome, with unit]
+- Baseline: [value, source, date]
+- Current: [value, source, date]
+- Target: [value]
+- Window: [measurement window]
+
 Start with one relevant active row. Fill the row below for your own outcome;
 add others only when they help a decision. Empty grades mean unassessed, not
 zero. Choose a category when relevant; revenue-stage checks require one.

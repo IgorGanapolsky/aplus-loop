@@ -1,0 +1,2 @@
+{"description": "a Goal section without a Target fails --strict (goal records must be complete)",
+ "args": ["--strict"], "exit": 1, "expect": ["missing_goal_target"]}

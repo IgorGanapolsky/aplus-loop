@@ -1,0 +1,2 @@
+{"description": "a declared data source older than its maximum age fails --strict",
+ "args": ["--strict", "--today", "2026-12-05"], "exit": 1, "expect": ["the declared maximum is 7 days"]}

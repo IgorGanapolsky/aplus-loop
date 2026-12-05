@@ -14,7 +14,7 @@ design gate that other repos fetch from here.
 
 | Script | What it does | Entry point |
 | --- | --- | --- |
-| `battery.py` | Validates and grades the latest A+ Loop Markdown snapshot; `--strict`, `--run-checks` | `battery.py:main` |
+| `battery.py` | Validates and grades the latest A+ Loop Markdown snapshot and its optional `## Goal` record; `--strict`, `--run-checks` | `battery.py:main` |
 | `freshness.py` | Age checks for a declared source (`json:PATH#key`, `git:PATH`); never reads content | `freshness.py:evaluate_freshness`, `freshness.py:parse_max_age` |
 | `allowlist.py` | A standalone list of executable names a tracker may declare (tested in `tests/test_allowlist.py`; no script imports it yet) | `allowlist.py:ALLOWED_COMMANDS`, `allowlist.py:validate_command` |
 | `capture_check.py` | Runs one command given after `--` and saves a JSON receipt | `capture_check.py:main` |

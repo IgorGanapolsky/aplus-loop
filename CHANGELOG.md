@@ -7,6 +7,24 @@ naming, not a release in the current v0.x sequence.
 
 ## Unreleased
 
+- Goal records: an optional `## Goal` section names the metric that stands
+  for the outcome, with baseline, current value, and target. The checker
+  reports progress toward the target (text `goal:` line and JSON `goal`),
+  handles lower-is-better goals, keeps unmeasured values `unknown` rather
+  than zero, and `--strict` fails an incomplete goal record. New fictional
+  example in `example/goal/`; see `docs/GOALS.md`. Idea adapted from
+  LangChain's LangSmith Engine Goals post
+  (<https://www.langchain.com/blog/goal-oriented-agent-improvement-langsmith-engine>).
+- `docs/ANALYSIS.md`: named investigation methods for the "choose one
+  consequential gap" step (matched-row comparison, stalled bottleneck,
+  no-change cycle, freshness sweep, contradiction check, reply read), each
+  with its limit, from the same post's analysis-method catalogue.
+- `tests/regression/`: a regression corpus convention — every real failure
+  the checker misses becomes a fixture (`TRACKER.md` + `case.json`) before
+  the fix ships, and fixes are evaluated against the whole corpus, mirroring
+  the post's regression-dataset practice. Seeded with six cases;
+  `tests/test_regression_corpus.py` sweeps the directory.
+
 - Trap control: when the change is a rule, filter, gate, or classifier, the
   acceptance check also lists near misses that must stay unchanged, and
   checks the target spelled several ways. New optional `Trap control` tracker

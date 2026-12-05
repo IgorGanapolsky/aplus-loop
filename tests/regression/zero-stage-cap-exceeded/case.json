@@ -1,0 +1,2 @@
+{"description": "a marketing grade above the zero-revenue cap fails --revenue-stage zero",
+ "args": ["--strict", "--revenue-stage", "zero"], "exit": 1, "expect": ["exceeds the zero-stage cap of 19"]}
